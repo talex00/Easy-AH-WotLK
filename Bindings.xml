@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="EASYAH_POST" header="EASYAH">
+		EasyAH_PostAuctionsBind()
+	</Binding>
+</Bindings>
