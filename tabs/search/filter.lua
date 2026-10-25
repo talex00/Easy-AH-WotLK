@@ -15,6 +15,11 @@ function valid_level(str)
 	return level and EasyAH.bounded(1, 80, level)
 end
 
+function valid_ilvl(str)
+	local level = tonumber(str)
+	return level and EasyAH.bounded(1, 400, level)
+end
+
 blizzard_query = setmetatable(T.acquire(), {
 	__index = function(_, key)
 		if key == 'name' then
@@ -25,6 +30,10 @@ blizzard_query = setmetatable(T.acquire(), {
 			return tonumber(min_level_input:GetText())
 		elseif key == 'max_level' then
 			return tonumber(max_level_input:GetText())
+		elseif key == 'min_ilvl' then
+			return min_ilvl_input and tonumber(min_ilvl_input:GetText())
+		elseif key == 'max_ilvl' then
+			return max_ilvl_input and tonumber(max_ilvl_input:GetText())
 		elseif key == 'usable' then
 			return usable_checkbox:GetChecked()
 		elseif key == 'class' then
@@ -50,6 +59,10 @@ blizzard_query = setmetatable(T.acquire(), {
 			min_level_input:SetText(value)
 		elseif key == 'max_level' then
 			max_level_input:SetText(value)
+		elseif key == 'min_ilvl' then
+			if min_ilvl_input then min_ilvl_input:SetText(value) end
+		elseif key == 'max_ilvl' then
+			if max_ilvl_input then max_ilvl_input:SetText(value) end
 		elseif key == 'usable' then
 			usable_checkbox:SetChecked(value)
 		elseif key == 'class' then
@@ -83,9 +96,11 @@ function update_form()
 
 	if blizzard_query.exact then
 		usable_checkbox:Disable()
-		for key in pairs(T.temp-T.set('min_level', 'max_level')) do
-			_M[key .. '_input']:EnableMouse(false)
-			_M[key .. '_input']:ClearFocus()
+		for key in pairs(T.temp-T.set('min_level', 'max_level', 'min_ilvl', 'max_ilvl')) do
+			if _M[key .. '_input'] then
+				_M[key .. '_input']:EnableMouse(false)
+				_M[key .. '_input']:ClearFocus()
+			end
 		end
 		for key in pairs(T.temp-T.set('class', 'subclass', 'slot', 'quality')) do
 			_M[key .. '_dropdown'].button:Disable()
@@ -93,14 +108,16 @@ function update_form()
 		CloseDropDownMenus()
 	else
 		usable_checkbox:Enable()
-		for key in pairs(T.temp-T.set('min_level', 'max_level')) do
-			_M[key .. '_input']:EnableMouse(true)
+		for key in pairs(T.temp-T.set('min_level', 'max_level', 'min_ilvl', 'max_ilvl')) do
+			if _M[key .. '_input'] then
+				_M[key .. '_input']:EnableMouse(true)
+			end
 		end
 		class_dropdown.button:Enable()
 		quality_dropdown.button:Enable()
 	end
 
-	if EasyAH.any(T.temp-T.list('min_level', 'max_level', 'usable', 'class', 'subclass', 'slot', 'quality'), function(key) return blizzard_query[key] end) then
+	if EasyAH.any(T.temp-T.list('min_level', 'max_level', 'min_ilvl', 'max_ilvl', 'usable', 'class', 'subclass', 'slot', 'quality'), function(key) return blizzard_query[key] end) then
 		exact_checkbox:Disable()
 	else
 		exact_checkbox:Enable()
@@ -149,6 +166,13 @@ function get_filter_builder_query()
 		add(strlower(_G['ITEM_QUALITY' .. quality .. '_DESC']))
 	end
 
+	if blizzard_query.min_ilvl then
+		add('min-ilvl/' .. blizzard_query.min_ilvl)
+	end
+	if blizzard_query.max_ilvl then
+		add('max-ilvl/' .. blizzard_query.max_ilvl)
+	end
+
 	local post_filter_string = filter_util.filter_string(post_filter)
 	add(post_filter_string ~= '' and post_filter_string)
 
@@ -160,6 +184,10 @@ function set_form(filter)
 	for _, component in ipairs(filter.components) do
 		if component[1] == 'blizzard' then
 			blizzard_query[component[2]] = component[4]
+		elseif component[2] == 'min-ilvl' then
+			blizzard_query.min_ilvl = component[4]
+		elseif component[2] == 'max-ilvl' then
+			blizzard_query.max_ilvl = component[4]
 		else
 			add_component(component)
 		end
@@ -174,6 +202,10 @@ function clear_form()
 	min_level_input:ClearFocus()
 	blizzard_query.max_level = ''
 	max_level_input:ClearFocus()
+	blizzard_query.min_ilvl = ''
+	if min_ilvl_input then min_ilvl_input:ClearFocus() end
+	blizzard_query.max_ilvl = ''
+	if max_ilvl_input then max_ilvl_input:ClearFocus() end
 	blizzard_query.usable = false
 	UIDropDownMenu_ClearAll(class_dropdown)
 	UIDropDownMenu_ClearAll(subclass_dropdown)
@@ -181,6 +213,34 @@ function clear_form()
 	UIDropDownMenu_ClearAll(quality_dropdown)
 	T.wipe(post_filter)
 	post_filter_index = 0
+end
+
+function M.select_category_by_name(pattern)
+	local classes = T.temp-T.list(GetAuctionItemClasses())
+	for i, class_name in ipairs(classes) do
+		if strfind(strlower(class_name), strlower(pattern)) then
+			UIDropDownMenu_SetSelectedValue(class_dropdown, i)
+			UIDropDownMenu_ClearAll(subclass_dropdown)
+			UIDropDownMenu_Initialize(subclass_dropdown, initialize_subclass_dropdown)
+			UIDropDownMenu_ClearAll(slot_dropdown)
+			UIDropDownMenu_Initialize(slot_dropdown, initialize_slot_dropdown)
+			update_form()
+			return true
+		end
+	end
+	return false
+end
+
+function M.select_glyphs()
+	if not select_category_by_name('glyph') then
+		select_category_by_name('символ')
+	end
+end
+
+function M.select_gems()
+	if not select_category_by_name('gem') and not select_category_by_name('самоцвет') then
+		select_category_by_name('камн')
+	end
 end
 
 function import_filter_string()

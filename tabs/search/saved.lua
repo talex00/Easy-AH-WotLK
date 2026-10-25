@@ -10,6 +10,12 @@ function EasyAH.handle.LOAD()
 end
 
 function update_search_listings()
+	if not favorite_searches or not recent_searches then
+		if EasyAH.realm_data then
+			recent_searches, favorite_searches = EasyAH.realm_data.recent_searches, EasyAH.realm_data.favorite_searches
+		end
+		if not favorite_searches or not recent_searches then return end
+	end
 	local favorite_search_rows = T.acquire()
 	for i = 1, getn(favorite_searches) do
 		local search = favorite_searches[i]

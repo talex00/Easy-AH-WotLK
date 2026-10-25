@@ -214,8 +214,9 @@ function price_update()
 	        set_unit_buyout_price(undercut(get_buyout_selection(), stack_size_slider:GetValue()))
 	        unit_buyout_price_input:SetText(money.to_string(get_unit_buyout_price(), true, nil, nil, true))
         end
-        start_price_percentage:SetText(historical_value and gui.percentage_historical(EasyAH.round(get_unit_start_price() / historical_value * 100)) or '---')
-        buyout_price_percentage:SetText(historical_value and gui.percentage_historical(EasyAH.round(get_unit_buyout_price() / historical_value * 100)) or '---')
+        local sp, bp = get_unit_start_price(), get_unit_buyout_price()
+        start_price_percentage:SetText((sp > 0 and historical_value and historical_value > 0) and gui.percentage_historical(EasyAH.round(sp / historical_value * 100)) or '---')
+        buyout_price_percentage:SetText((bp > 0 and historical_value and historical_value > 0) and gui.percentage_historical(EasyAH.round(bp / historical_value * 100)) or '---')
     end
 end
 
@@ -491,7 +492,14 @@ function update_item_configuration()
             low_profit = q and q.low_profit or false
             if q then
                 local net = q.buyout_net or q.bid_net
-                profit:SetText('Net: ' .. money.to_string(net * count, nil, true) .. '\n' .. (q.low_profit and 'Warning: below vendor floor' or ('Source: ' .. q.source)))
+                local buy_str = q.buyout > 0 and money.to_string(q.buyout, nil, true) or 'none'
+                local src_str = q.low_profit and EasyAH.color.red('Warning: below vendor floor') or ('Source: ' .. q.source)
+                if count > 1 then
+                    local total_str = q.buyout > 0 and money.to_string(q.buyout * count, nil, true) or 'none'
+                    profit:SetText(format('Stack: %s (Total: %s)\nNet: %s  [%s]', buy_str, total_str, money.to_string(net * count, nil, true), src_str))
+                else
+                    profit:SetText(format('Stack Buy: %s  |  Net: %s\n%s', buy_str, money.to_string(net, nil, true), src_str))
+                end
             else profit:SetText(post.reason_text(reason)) end
             if similar_items_button then
                 if reason == 'review_thin_market' then similar_items_button:Show() else similar_items_button:Hide() end
@@ -559,8 +567,8 @@ function unit_vendor_price(item_key)
         local vendor_price = EasyAH.select(11, GetItemInfo(item_id))
         if type(vendor_price) == 'number' then return vendor_price end
     end
-    if safety.busy() or post.busy() then return end
-    if CursorHasItem() then return end
+    if safety.busy() or post.busy() then return 0 end
+    if CursorHasItem() then return 0 end
     for slot in info.inventory() do
 	    T.temp(slot)
         local item_info = T.temp-info.container_item(unpack(slot))
@@ -580,6 +588,7 @@ function unit_vendor_price(item_key)
             end
         end
     end
+    return 0
 end
 
 function update_item(item)
@@ -637,6 +646,8 @@ function update_item(item)
 
     if not bid_records[selected_item.key] then
         refresh_entries()
+    else
+        auto_select_price()
     end
 
     write_settings(settings, item.key)
@@ -684,6 +695,54 @@ function update_inventory_records()
     refresh = true
 end
 
+function auto_select_price()
+    if not selected_item then return end
+    local item_key = selected_item.key
+    if not get_bid_selection() and not get_buyout_selection() and get_unit_start_price() == 0 and get_unit_buyout_price() == 0 then
+        local lowest_buyout
+        for _, record in pairs(buyout_records[item_key] or T.empty) do
+            if record.unit_price and record.unit_price > 0 then
+                if not lowest_buyout or record.unit_price < lowest_buyout.unit_price then
+                    lowest_buyout = record
+                end
+            end
+        end
+        if lowest_buyout then
+            set_buyout_selection(lowest_buyout)
+            price_update()
+            refresh = true
+            return
+        end
+        local lowest_bid
+        for _, record in pairs(bid_records[item_key] or T.empty) do
+            if record.unit_price and record.unit_price > 0 then
+                if not lowest_bid or record.unit_price < lowest_bid.unit_price then
+                    lowest_bid = record
+                end
+            end
+        end
+        if lowest_bid then
+            set_bid_selection(lowest_bid)
+            price_update()
+            refresh = true
+            return
+        end
+        local size = stack_size_slider:GetValue()
+        local duration = UIDropDownMenu_GetSelectedValue(duration_dropdown)
+        local q = post.quote(item_key, item_details(selected_item), size, duration, 0, 0)
+        if q and q.unit_buyout and q.unit_buyout > 0 then
+            set_unit_start_price(q.unit_bid)
+            set_unit_buyout_price(q.unit_buyout)
+            unit_start_price_input:SetText(money.to_string(q.unit_bid, true, nil, nil, true))
+            unit_buyout_price_input:SetText(money.to_string(q.unit_buyout, true, nil, nil, true))
+            local hist = history.value(item_key)
+            start_price_percentage:SetText((hist and hist > 0) and gui.percentage_historical(EasyAH.round(q.unit_bid / hist * 100)) or '---')
+            buyout_price_percentage:SetText((hist and hist > 0) and gui.percentage_historical(EasyAH.round(q.unit_buyout / hist * 100)) or '---')
+            refresh = true
+        end
+    end
+end
+
 function refresh_entries()
 	if selected_item then
         local item_key = selected_item.key
@@ -727,9 +786,10 @@ function refresh_entries()
 				bid_records[item_key] = bid_records[item_key] or T.acquire()
 				buyout_records[item_key] = buyout_records[item_key] or T.acquire()
 				market_scanning = false
-                refresh = true
                 status_bar:update_status(1, 1)
                 status_bar:set_text('Scan complete')
+                auto_select_price()
+                refresh = true
             end,
 		}
 	end

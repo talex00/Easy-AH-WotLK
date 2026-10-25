@@ -131,3 +131,47 @@ function M.begin(kind, success_message, issue, callback, detail, amount)
     if not ok then finish(op, 'failed', err) end
     return op.id
 end
+
+function M.begin_multisell(total_stacks, issue, on_update, callback, detail, amount)
+    if not opened then return nil, 'auction_closed' end
+    if current then return nil, 'busy' end
+    if blocked() then return nil, 'uncertain_result_wait_15s_and_reopen_auction' end
+    next_id = next_id + 1
+    local op = {id=next_id, kind='multisell', callback=callback or pass, listeners={}, detail=detail, amount=amount}
+    current = op
+    local posted_count = 0
+
+    tinsert(op.listeners, EasyAH.event_listener('AUCTION_MULTISELL_UPDATE', function(_, current_count, total_count)
+        posted_count = current_count
+        if on_update then
+            pcall(on_update, current_count, total_count or total_stacks)
+        end
+        if total_count and current_count >= total_count then
+            finish(op, 'success', current_count)
+        end
+    end))
+    tinsert(op.listeners, EasyAH.event_listener('AUCTION_MULTISELL_FAILURE', function()
+        finish(op, 'failed', 'Multisell failed after ' .. posted_count .. ' stacks')
+    end))
+    tinsert(op.listeners, EasyAH.event_listener('UI_ERROR_MESSAGE', function(_, message)
+        finish(op, 'failed', tostring(message or 'Server rejected operation'))
+    end))
+    tinsert(op.listeners, EasyAH.event_listener('CHAT_MSG_SYSTEM', function(_, message)
+        if message == ERR_AUCTION_STARTED and total_stacks == 1 then
+            finish(op, 'success', 1)
+        end
+    end))
+
+    local deadline = EasyAH.later(max(15, total_stacks * 3))
+    op.timer = EasyAH.thread(EasyAH.when, deadline, function()
+        if posted_count > 0 then
+            finish(op, 'success', posted_count)
+        else
+            finish(op, 'timeout', 'No confirmation; reopen AH and verify.')
+        end
+    end)
+    op.sent = true
+    local ok, err = pcall(issue)
+    if not ok then finish(op, 'failed', err) end
+    return op.id
+end

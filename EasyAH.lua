@@ -43,7 +43,12 @@ do
 	local function load()
 		if loaded then return end
 		loaded = true
-		for _, f in ipairs(handlers) do f() end
+		for _, f in ipairs(handlers) do
+			local ok, err = pcall(f)
+			if not ok and DEFAULT_CHAT_FRAME then
+				DEFAULT_CHAT_FRAME:AddMessage('|cffff2020<EasyAH LOAD error> ' .. tostring(err) .. '|r')
+			end
+		end
 	end
 	event_frame:SetScript('OnEvent', function(self, event, arg1)
 		if event == 'ADDON_LOADED' then
@@ -54,7 +59,12 @@ do
 			end
 		elseif event == 'PLAYER_LOGIN' then
 			load()
-			for _, f in ipairs(handlers2) do f() end
+			for _, f in ipairs(handlers2) do
+				local ok, err = pcall(f)
+				if not ok and DEFAULT_CHAT_FRAME then
+					DEFAULT_CHAT_FRAME:AddMessage('|cffff2020<EasyAH LOAD2 error> ' .. tostring(err) .. '|r')
+				end
+			end
 			-- another addon may have loaded the Blizzard auction UI before EasyAH
 			if IsAddOnLoaded('Blizzard_AuctionUI') then auction_ui_loaded() end
 			print('loaded - /eah')
@@ -65,15 +75,15 @@ do
 end
 
 function handle.LOAD()
-    _G.EasyAH = EasyAH or {}
-    math.randomseed(time())
-    assign(EasyAH, {
+    _G.EasyAH = _G.EasyAH or {}
+    local data = _G.EasyAH
+    assign(data, {
         account = {},
         realm = {},
         faction = {},
         character = {},
     })
-    M.account_data = assign(EasyAH.account, {
+    M.account_data = assign(data.account, {
         scale = 1,
         ignore_owner = true,
         crafting_cost = true,
@@ -100,8 +110,8 @@ function handle.LOAD()
     })
     do
         local key = format('%s|%s', GetRealmName(), UnitName'player')
-        EasyAH.character[key] = EasyAH.character[key] or {}
-        M.character_data = assign(EasyAH.character[key], {
+        data.character[key] = data.character[key] or {}
+        M.character_data = assign(data.character[key], {
             tooltip = {}
         })
         -- `assign` only fills in keys that are missing and it does not recurse,
@@ -121,8 +131,8 @@ function handle.LOAD()
     end
     do
         local key = GetRealmName()
-        EasyAH.realm[key] = EasyAH.realm[key] or {}
-        M.realm_data = assign(EasyAH.realm[key], {
+        data.realm[key] = data.realm[key] or {}
+        M.realm_data = assign(data.realm[key], {
             characters = {},
             recent_searches = {},
             favorite_searches = {},
@@ -131,9 +141,12 @@ function handle.LOAD()
 end
 
 function handle.LOAD2()
+    _G.EasyAH = _G.EasyAH or {}
+    _G.EasyAH.faction = _G.EasyAH.faction or {}
+    local data = _G.EasyAH
     local key = format('%s|%s', GetRealmName(), UnitFactionGroup'player')
-    EasyAH.faction[key] = EasyAH.faction[key] or {}
-    M.faction_data = assign(EasyAH.faction[key], {
+    data.faction[key] = data.faction[key] or {}
+    M.faction_data = assign(data.faction[key], {
         history = {},
         history_neutral = {},
         post = {},

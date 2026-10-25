@@ -41,7 +41,7 @@ end)
 
 do
 	status_bar = gui.status_bar(frame)
-    status_bar:SetWidth(265)
+    status_bar:SetWidth(180)
     status_bar:SetHeight(25)
     status_bar:SetPoint('TOPLEFT', EasyAH.frame.content, 'BOTTOMLEFT', 8, -6)
     status_bar:update_status(1, 1)
@@ -50,6 +50,7 @@ end
 do
     local btn = gui.button(frame)
     btn:SetPoint('TOPLEFT', status_bar, 'TOPRIGHT', 5, 0)
+    btn:SetWidth(65)
     btn:SetText('Cancel')
     btn:Disable()
     cancel_button = btn
@@ -57,8 +58,39 @@ end
 do
     local btn = gui.button(frame)
     btn:SetPoint('TOPLEFT', cancel_button, 'TOPRIGHT', 5, 0)
+    btn:SetWidth(65)
     btn:SetText('Refresh')
     btn:SetScript('OnClick', function()
         scan_auctions()
+    end)
+end
+do
+    local btn = gui.button(frame)
+    btn:SetPoint('TOPLEFT', cancel_button, 'TOPRIGHT', 75, 0)
+    btn:SetWidth(115)
+    btn:SetText('Check Undercuts')
+    btn:SetScript('OnClick', function()
+        check_undercuts()
+    end)
+    check_undercut_button = btn
+end
+do
+    local btn = gui.button(frame)
+    btn:SetPoint('TOPLEFT', check_undercut_button, 'TOPRIGHT', 5, 0)
+    btn:SetWidth(125)
+    btn:SetText('Cancel Undercuts')
+    btn:Disable()
+    btn:SetScript('OnClick', function()
+        cancel_undercuts()
+    end)
+    cancel_undercut_button = btn
+end
+do
+    local btn = gui.button(frame)
+    btn:SetPoint('TOPLEFT', cancel_undercut_button, 'TOPRIGHT', 5, 0)
+    btn:SetWidth(85)
+    btn:SetText('Sales Log')
+    btn:SetScript('OnClick', function()
+        require('EasyAH.core.sales').show_sales_window()
     end)
 end

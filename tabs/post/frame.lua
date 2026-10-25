@@ -88,8 +88,10 @@ bid_listing:SetSelection(function(data)
 	return data.record == get_bid_selection() or data.record.historical_value and get_bid_selection() and get_bid_selection().historical_value
 end)
 bid_listing:SetHandler('OnClick', function(table, row_data, column, button)
-	if button == 'RightButton' and row_data.record == get_bid_selection() or row_data.record.historical_value and get_bid_selection() and get_bid_selection().historical_value then
+	if button == 'RightButton' and (row_data.record == get_bid_selection() or row_data.record.historical_value and get_bid_selection() and get_bid_selection().historical_value) then
 		set_bid_selection()
+		set_unit_start_price(0)
+		unit_start_price_input:SetText(money.to_string(0, true, nil, nil, true))
 	else
 		set_bid_selection(row_data.record)
 	end
@@ -112,8 +114,12 @@ buyout_listing:SetSelection(function(data)
 	return data.record == get_buyout_selection() or data.record.historical_value and get_buyout_selection() and get_buyout_selection().historical_value
 end)
 buyout_listing:SetHandler('OnClick', function(table, row_data, column, button)
-	if button == 'RightButton' and row_data.record == get_buyout_selection() or row_data.record.historical_value and get_buyout_selection() and get_buyout_selection().historical_value then
+	if button == 'RightButton' and (row_data.record == get_buyout_selection() or row_data.record.historical_value and get_buyout_selection() and get_buyout_selection().historical_value) then
 		set_buyout_selection()
+		set_unit_start_price(0)
+		set_unit_buyout_price(0)
+		unit_start_price_input:SetText(money.to_string(0, true, nil, nil, true))
+		unit_buyout_price_input:SetText(money.to_string(0, true, nil, nil, true))
 	else
 		set_buyout_selection(row_data.record)
 	end
@@ -351,9 +357,9 @@ end
 
 do
 	local label = gui.label(frame.parameters, gui.font_size.medium)
-	label:SetPoint('TOPLEFT', frame.parameters, 'TOPLEFT', 284, -160)
-    label:SetWidth(242); label:SetHeight(30)
-    label:SetFont(gui.font, 13)
+	label:SetPoint('TOPLEFT', frame.parameters, 'TOPLEFT', 284, -156)
+    label:SetWidth(250); label:SetHeight(38)
+    label:SetFont(gui.font, 12)
 	label:SetJustifyH('LEFT')
 	profit = label
 end

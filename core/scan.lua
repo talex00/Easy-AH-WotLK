@@ -9,8 +9,12 @@ local PAGE_SIZE = 50 -- NUM_AUCTION_ITEMS_PER_PAGE
 local states = {}
 
 -- 3.3.5a: the owner and bidder lists are not paged any more, the client gets
--- all of them in a single batch (GetNumAuctionItems can return more than 50)
+-- all of them in a single batch (GetNumAuctionItems can return more than 50).
+-- GetAll scans also return the entire auction house in one batch.
 local function page_size(s)
+    if s.params.get_all then
+        return EasyAH.huge
+    end
     return s.params.type == 'list' and PAGE_SIZE or EasyAH.huge
 end
 
@@ -40,8 +44,16 @@ function M.stop()
     local s = get_state()
     if s then s.stopped = true end
 end
+function can_get_all()
+    if not CanSendAuctionQuery then return false end
+    local _, can_query_all = CanSendAuctionQuery()
+    return not not can_query_all and (can_query_all == true or can_query_all == 1)
+end
+M.can_get_all = can_get_all
+
 local function query(s) return s.params.queries[s.query_index] end
 local function ignore_owner(s)
+    if s.params.get_all then return true end
     if s.params.require_owner or s.snapshot or safety.is_armed() then return false end
     if s.params.ignore_owner ~= nil then return s.params.ignore_owner end
     return EasyAH.account_data.ignore_owner
@@ -85,14 +97,19 @@ scan_page = function(i)
     i = i or 1
     if i > s.batch then
         do (s.params.on_page_scanned or pass)() end
-        if query(s).blizzard_query and s.page < s.last_page then
+        if query(s).blizzard_query and s.page and s.page < s.last_page then
             s.page = s.page + 1
             return submit()
         end
         return scan_next()
     end
     local ar = info.auction(i, s.params.type)
-    if not ar then return finish(s, false, 'Incomplete item data; refresh and try again') end
+    if not ar then
+        if s.params.get_all then
+            return scan_page(i + 1)
+        end
+        return finish(s, false, 'Incomplete item data; refresh and try again')
+    end
     ar.index, ar.page, ar.query_type = i, s.page, s.params.type
     ar.blizzard_query = query(s).blizzard_query
     if s.params.type == 'list' then
@@ -128,6 +145,13 @@ scan_page = function(i)
         if not query(s).validator or query(s).validator(ar) then (s.params.on_auction or pass)(ar) end
     end
     if states[s.params.type] ~= s then return end
+    if s.params.get_all and i % 200 == 0 then
+        do (s.params.on_chunk or pass)(i, s.batch) end
+        return EasyAH.wait(function()
+            if states[s.params.type] ~= s then return end
+            return scan_page(i + 1)
+        end)
+    end
     return scan_page(i + 1)
 end
 
@@ -135,11 +159,11 @@ accept = function()
     local s = get_state()
     s.batch, s.total = GetNumAuctionItems(s.params.type)
     s.batch, s.total = min(page_size(s), s.batch or 0), s.total or 0
-    s.last_page = s.params.type == 'list' and max(0, ceil(s.total / PAGE_SIZE) - 1) or 0
+    s.last_page = (s.params.type == 'list' and not s.params.get_all) and max(0, ceil(s.total / PAGE_SIZE) - 1) or 0
     local q = query(s).blizzard_query
     s.last_page = min(s.last_page, q.last_page or s.last_page)
     local page_count = max(1, s.last_page - (q.first_page or 0) + 1)
-    do (s.params.on_page_loaded or pass)(s.page - (q.first_page or 0) + 1, page_count, s.params.type == 'list' and max(0, ceil(s.total / PAGE_SIZE) - 1) or 0) end
+    do (s.params.on_page_loaded or pass)(s.page and (s.page - (q.first_page or 0) + 1) or 1, page_count, s.total) end
     return scan_page(1)
 end
 
@@ -150,7 +174,13 @@ submit = function()
     if not safety.is_open() then return finish(s, false, 'Auction closed') end
     local deadline = EasyAH.later(15)
     return EasyAH.when(function()
-        return deadline() or (not safety.busy() and (s.params.type ~= 'list' or CanSendAuctionQuery()))
+        if deadline() then return true end
+        if safety.busy() then return false end
+        if s.params.type ~= 'list' then return true end
+        if s.params.get_all then
+            return can_get_all()
+        end
+        return CanSendAuctionQuery()
     end, function()
         if deadline() then return finish(s, false, 'Query throttle timeout') end
         cleanup(s)
@@ -160,20 +190,30 @@ submit = function()
         tinsert(s.listeners, EasyAH.event_listener(event_name, function() updated = true end))
         local sent_at = GetTime()
         local q = query(s).blizzard_query
+        if s.params.server_sort and SortAuctionSetSort and SortAuctionApplySort then
+            if SortAuctionClearSort then SortAuctionClearSort(s.params.type) end
+            SortAuctionSetSort(s.params.type, s.params.server_sort.column or 'buyout', s.params.server_sort.reverse or false)
+            SortAuctionApplySort(s.params.type)
+        end
         if s.params.type == 'owner' then GetOwnerAuctionItems(s.page)
         elseif s.params.type == 'bidder' then GetBidderAuctionItems(s.page)
-        else QueryAuctionItems(q.name, q.min_level, q.max_level, q.slot, q.class, q.subclass, s.page, q.usable, q.quality) end
+        elseif s.params.get_all then
+            QueryAuctionItems('', nil, nil, 0, 0, 0, 0, 0, 0, true)
+        else
+            QueryAuctionItems(q.name, q.min_level, q.max_level, q.slot, q.class, q.subclass, s.page, q.usable, q.quality)
+        end
         local ready = false
         return EasyAH.when(function()
             if updated or already_loaded(s) then
                 ready = true
                 local n = GetNumAuctionItems(s.params.type)
-                for i = 1, min(n or 0, page_size(s)) do
+                local check_limit = s.params.get_all and min(n or 0, 20) or min(n or 0, page_size(s))
+                for i = 1, check_limit do
                     local ar = T.temp-info.auction(i, s.params.type)
                     if not ar or (not ignore_owner(s) and not ar.owner) then ready = false; break end
                 end
             end
-            return ready or GetTime() - sent_at > 8
+            return ready or GetTime() - sent_at > (s.params.get_all and 20 or 8)
         end, function()
             cleanup(s)
             if not ready then

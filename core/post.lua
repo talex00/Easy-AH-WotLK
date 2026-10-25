@@ -107,13 +107,12 @@ function M.quote(key, ii, qty, duration, sp, bp)
     if status then return nil, status end
     local bid, buyout = max(1, EasyAH.round(sp * qty)), EasyAH.round(bp * qty)
     if not safety.money(bid) or bid < 1 or not safety.money(buyout) or (buyout > 0 and bid > buyout) or (automatic and buyout < 1) then return nil, 'invalid_price' end
-    local vendor = info.vendor_sell_price(ii.item_id)
-    if vendor == nil then return nil, 'vendor_unknown' end
+    local vendor = (ii and ii.item_id and info.vendor_sell_price(ii.item_id)) or 0
     local vendor_total = vendor * qty
     local margin = max(0, tonumber(EasyAH.account_data.min_profit_margin) or 5)
     local minimum = ceil(vendor_total * (1 + margin / 100))
     local bid_net, buyout_net = floor(bid * (1 - cut())), buyout > 0 and floor(buyout * (1 - cut())) or nil
-    local low = bid_net < minimum or (buyout_net and buyout_net < minimum)
+    local low = vendor > 0 and (bid_net < minimum or (buyout_net and buyout_net < minimum))
     return {bid=bid, buyout=buyout, unit_bid=bid/qty, unit_buyout=buyout/qty, source=source,
         vendor=vendor_total, bid_net=bid_net, buyout_net=buyout_net, low_profit=low,
         created=GetTime(), context=history.context(), automatic=automatic}
@@ -141,9 +140,22 @@ function M.stop(reason)
     safety.cancel(reason or 'Posting stopped')
 end
 function EasyAH.handle.CLOSE() stop('Auction closed') end
+
+local function count_ready_stacks(key, size)
+    local ready = {}
+    for slot in info.inventory() do
+        local ii = info.container_item(unpack(slot))
+        if ii and not ii.locked and ii.item_key == key and ii.aux_quantity == size and info.auctionable(ii.tooltip, nil, true) then
+            tinsert(ready, slot)
+        end
+    end
+    return ready
+end
+
 local process, post_lot
-post_lot = function(s, slot)
+post_lot = function(s, slot, num_stacks)
     if state ~= s then return end
+    num_stacks = num_stacks or 1
     local ii = info.container_item(unpack(slot))
     if not ii or ii.locked or ii.item_key ~= s.item_key or ii.aux_quantity ~= s.stack_size or not info.auctionable(ii.tooltip, nil, true) then return finish('failed', 'Inventory changed') end
     if CursorHasItem() then return finish('failed', 'Cursor is occupied') end
@@ -162,19 +174,33 @@ post_lot = function(s, slot)
     if s.options.expected and (q.bid ~= s.options.expected.bid or q.buyout ~= s.options.expected.buyout or q.context ~= s.options.expected.context) then return finish('failed', 'Price changed since confirmation') end
     if not CalculateAuctionDeposit then return finish('failed', 'CalculateAuctionDeposit unavailable on this client') end
     -- 3.3.5a: CalculateAuctionDeposit(duration, item count)
-    local deposit = CalculateAuctionDeposit(s.duration, ii.count)
+    local deposit = CalculateAuctionDeposit(s.duration, ii.count) * num_stacks
     if not safety.money(deposit) or GetMoney() < deposit then return finish('failed', reason_text('insufficient_money')) end
-    -- 3.3.5a: StartAuction(bid, buyout, duration, stackSize, numStacks); prices
-    -- are per stack. Exactly one stack (the one in the sell slot) per call, so
-    -- every auction is confirmed by the safety layer before the next one.
-    local id, error = safety.begin('post', ERR_AUCTION_STARTED, function() StartAuction(q.bid, q.buyout, s.duration, ii.count, 1) end,
-        function(result, detail)
+
+    if num_stacks > 1 and safety.begin_multisell then
+        local id, error = safety.begin_multisell(num_stacks, function()
+            StartAuction(q.bid, q.buyout, s.duration, ii.count, num_stacks)
+        end, function(current, total)
+            s.posted = min(s.count, s.posted + 1)
+            if s.options.on_progress then pcall(s.options.on_progress, s.posted, s.count) end
+        end, function(result, detail)
             if state ~= s then return end
             if result ~= 'success' then return finish(result, detail) end
-            s.posted = s.posted + 1
+            s.posted = min(s.count, s.posted + (tonumber(detail) or num_stacks))
             s.thread_id = EasyAH.thread(process)
-        end, ii.name .. ' x' .. s.stack_size, q.buyout)
-    if not id then return finish('failed', error) end
+        end, ii.name .. ' x' .. s.stack_size .. ' (x' .. num_stacks .. ')', q.buyout * num_stacks)
+        if not id then return finish('failed', error) end
+    else
+        local id, error = safety.begin('post', ERR_AUCTION_STARTED, function() StartAuction(q.bid, q.buyout, s.duration, ii.count, 1) end,
+            function(result, detail)
+                if state ~= s then return end
+                if result ~= 'success' then return finish(result, detail) end
+                s.posted = s.posted + 1
+                if s.options.on_progress then pcall(s.options.on_progress, s.posted, s.count) end
+                s.thread_id = EasyAH.thread(process)
+            end, ii.name .. ' x' .. s.stack_size, q.buyout)
+        if not id then return finish('failed', error) end
+    end
 end
 process = function()
     local s = state
@@ -182,10 +208,19 @@ process = function()
     if s.options.expected and GetTime() - s.options.expected.created > 300 then return finish('failed', 'Confirmed price expired; build a fresh plan') end
     if not safety.is_open() then return finish('cancelled', 'Auction closed') end
     if s.posted >= s.count then return finish('success') end
+
+    -- Check if we have ready stacks in bags that don't need splitting
+    local ready = count_ready_stacks(s.item_key, s.stack_size)
+    local remaining = s.count - s.posted
+    if getn(ready) > 1 and remaining > 1 then
+        local num_stacks = min(getn(ready), remaining)
+        return post_lot(s, ready[1], num_stacks)
+    end
+
     stack.start(s.item_key, s.stack_size, function(slot, result)
         if state ~= s then return end
         if not slot then return finish(result or 'failed', 'Could not assemble stack') end
-        s.thread_id = EasyAH.thread(post_lot, s, slot)
+        s.thread_id = EasyAH.thread(post_lot, s, slot, 1)
     end)
 end
 function M.start(key, size, duration, sp, bp, count, callback, options)

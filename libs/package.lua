@@ -20,6 +20,7 @@ local function create_module(name)
 	local exports = {}
 	environment.M = setmetatable({}, {
 		__metatable=false,
+		__index=exports,
 		__newindex=function(_, k, v)
 			environment[k], exports[k] = v, v
 		end,

@@ -88,6 +88,24 @@ M.filters = {
         end
     },
 
+    ['min-ilvl'] = {
+        input_type = 'number',
+        validator = function(ilvl)
+            return function(auction_record)
+                return (auction_record.item_level or auction_record.level or 0) >= ilvl
+            end
+        end
+    },
+
+    ['max-ilvl'] = {
+        input_type = 'number',
+        validator = function(ilvl)
+            return function(auction_record)
+                return (auction_record.item_level or auction_record.level or 0) <= ilvl
+            end
+        end
+    },
+
     ['bid-price'] = {
         input_type = 'money',
         validator = function(amount)

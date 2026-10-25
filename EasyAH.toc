@@ -1,8 +1,8 @@
 ## Interface: 30300
 ## Title: EasyAH
-## Version: 3.3.5a-port1
+## Version: 3.3.5a-port2
 ## Notes: A clean, modern Auction House replacement (WotLK 3.3.5a port)
-## Author: talex00 (port), Geojak (Easy-AH), shirsig (aux)
+## Author: talex00
 ## SavedVariables: EasyAH
 
 libs\package.lua
@@ -31,6 +31,7 @@ util\scan.lua
 core\stack.lua
 core\post.lua
 core\packing.lua
+core\sales.lua
 core\tooltip.lua
 core\shortcut.lua
 

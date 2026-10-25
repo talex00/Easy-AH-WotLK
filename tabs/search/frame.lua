@@ -84,7 +84,31 @@ end
 do
     local btn = gui.button(frame)
     btn:SetHeight(25)
+    btn:SetWidth(65)
     btn:SetPoint('RIGHT', start_button, 'LEFT', -4, 0)
+    btn:SetText('GetAll')
+    btn:SetScript('OnClick', function()
+        start_getall_scan()
+    end)
+    btn:SetScript('OnEnter', function(self)
+        GameTooltip:SetOwner(self, 'ANCHOR_BOTTOMRIGHT')
+        GameTooltip:SetText('GetAll Full Market Scan', 1, 1, 1)
+        GameTooltip:AddLine('Requests a complete snapshot of all auctions in the AH from the server in one batch.', .8, .8, .8, true)
+        GameTooltip:AddLine('Server cooldown: ~15 minutes.', 1, .8, 0)
+        if scan.can_get_all() then
+            GameTooltip:AddLine('Status: Ready', 0, 1, 0)
+        else
+            GameTooltip:AddLine('Status: Cooldown active', 1, 0, 0)
+        end
+        GameTooltip:Show()
+    end)
+    btn:SetScript('OnLeave', function() GameTooltip:Hide() end)
+    getall_button = btn
+end
+do
+    local btn = gui.button(frame)
+    btn:SetHeight(25)
+    btn:SetPoint('RIGHT', getall_button, 'LEFT', -4, 0)
     btn:SetBackdropColor(EasyAH.color.state.enabled())
     btn:SetText('Resume')
     btn:SetScript('OnClick', function()
@@ -96,6 +120,7 @@ do
 	local editbox = gui.editbox(frame)
 	editbox:EnableMouse(1)
 	editbox:SetPoint('LEFT', next_button, 'RIGHT', 4, 0)
+	editbox:SetPoint('RIGHT', resume_button, 'LEFT', -4, 0)
 	editbox.formatter = function(str)
 		local queries = filter_util.queries(str)
 		return queries and EasyAH.join(EasyAH.map(EasyAH.copy(queries), function(query) return query.prettified end), ';') or EasyAH.color.red(str)
@@ -308,6 +333,66 @@ do
     label:SetPoint('BOTTOMLEFT', checkbox, 'TOPLEFT', -2, 1)
     label:SetText('Usable')
     usable_checkbox = checkbox
+end
+do
+    local btn = gui.button(frame.filter, gui.font_size.small)
+    btn:SetPoint('TOPLEFT', 420, -FILTER_SPACING)
+    btn:SetWidth(80)
+    btn:SetHeight(22)
+    btn:SetText('Glyphs')
+    btn:SetScript('OnClick', function()
+        select_glyphs()
+    end)
+    glyph_button = btn
+end
+do
+    local btn = gui.button(frame.filter, gui.font_size.small)
+    btn:SetPoint('TOPLEFT', glyph_button, 'TOPRIGHT', 10, 0)
+    btn:SetWidth(80)
+    btn:SetHeight(22)
+    btn:SetText('Gems')
+    btn:SetScript('OnClick', function()
+        select_gems()
+    end)
+    gem_button = btn
+end
+do
+    local editbox = gui.editbox(frame.filter)
+    editbox:SetPoint('TOPLEFT', glyph_button, 'BOTTOMLEFT', 0, -FILTER_SPACING)
+    editbox:SetWidth(75)
+    editbox:SetAlignment('CENTER')
+    editbox:SetNumeric(true)
+    editbox.enter = function() editbox:ClearFocus() end
+    editbox.change = function(self)
+	    local valid = valid_ilvl(self:GetText())
+	    if tostring(valid) ~= self:GetText() then
+		    self:SetText(valid or '')
+	    end
+	    update_form()
+    end
+    local label = gui.label(editbox, gui.font_size.small)
+    label:SetPoint('BOTTOMLEFT', editbox, 'TOPLEFT', -2, 1)
+    label:SetText('Item Level (iLvl)')
+    min_ilvl_input = editbox
+end
+do
+    local editbox = gui.editbox(frame.filter)
+    editbox:SetPoint('TOPLEFT', min_ilvl_input, 'TOPRIGHT', 10, 0)
+    editbox:SetWidth(75)
+    editbox:SetAlignment('CENTER')
+    editbox:SetNumeric(true)
+    editbox.enter = function() editbox:ClearFocus() end
+    editbox.change = function(self)
+	    local valid = valid_ilvl(self:GetText())
+	    if tostring(valid) ~= self:GetText() then
+		    self:SetText(valid or '')
+	    end
+	    update_form()
+    end
+    local label = gui.label(editbox, gui.font_size.medium)
+    label:SetPoint('RIGHT', editbox, 'LEFT', -3, 0)
+    label:SetText('-')
+    max_ilvl_input = editbox
 end
 do
     local dropdown = gui.dropdown(frame.filter)

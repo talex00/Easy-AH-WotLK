@@ -207,6 +207,7 @@ function start_search(queries, continuation)
 
 	search_scan_id = scan.start{
 		type = 'list',
+		server_sort = { column = 'buyout', reverse = false },
 		queries = queries,
 		auto_buy_validator = search.auto_buy_validator,
 		auto_bid_validator = search.auto_bid_validator,
@@ -269,6 +270,57 @@ function start_search(queries, continuation)
 			update_start_stop()
 		end,
 	}
+end
+
+function M.start_getall_scan()
+    if require('EasyAH.core.post').busy() or require('EasyAH.core.safety').busy() or require('EasyAH.tabs.post').batch_busy() then
+        EasyAH.print('Stop the current operation first.')
+        return
+    end
+    if not scan.can_get_all() then
+        EasyAH.print('GetAll scan is on cooldown (~15 min server cooldown).')
+        return
+    end
+
+    new_search('GetAll Full Scan', nil, nil, false)
+    local search = current_search()
+    set_subtab(RESULTS)
+    search.active = true
+    update_start_stop()
+
+    search_scan_id = scan.start{
+        type = 'list',
+        get_all = true,
+        queries = {{blizzard_query = T.acquire()}},
+        on_scan_start = function()
+            search.status_bar:update_status(0, 0)
+            search.status_bar:set_text('Requesting GetAll full market snapshot...')
+        end,
+        on_page_loaded = function(_, _, total)
+            search.status_bar:set_text(format('GetAll loading %d auctions...', total or 0))
+        end,
+        on_chunk = function(current, total)
+            local pct = total > 0 and current / total or 0
+            search.status_bar:update_status(pct, 0)
+            search.status_bar:set_text(format('Processing %d / %d (%.0f%%)', current, total, pct * 100))
+        end,
+        on_auction = function(ar)
+            tinsert(search.records, ar)
+        end,
+        on_complete = function()
+            search.status_bar:update_status(1, 1)
+            search.status_bar:set_text(format('GetAll complete: %d auctions loaded', getn(search.records)))
+            search.table:SetDatabase(search.records)
+            search.active = false
+            update_start_stop()
+        end,
+        on_abort = function(reason)
+            search.status_bar:update_status(1, 1)
+            search.status_bar:set_text('GetAll aborted: ' .. (reason or 'cancelled'))
+            search.active = false
+            update_start_stop()
+        end,
+    }
 end
 
 function M.execute(resume, real_time)
@@ -407,7 +459,10 @@ do
 
 		if state == SEARCHING then return end
 
-		local selection = current_search().table:GetSelection()
+		local cur = current_search()
+		if not cur or not cur.table then return end
+
+		local selection = cur.table:GetSelection()
 		if not selection then
 			state = IDLE
 		elseif selection and state == IDLE then

@@ -90,12 +90,14 @@ M.search_columns = {
         width = .035,
         align = 'CENTER',
         fill = function(cell, record)
-            local display_level = max(record.level, 1)
+            local display_level = record.item_level and record.item_level > record.level and record.item_level or max(record.level, 1)
             display_level = UnitLevel'player' < record.level and EasyAH.color.red(display_level) or display_level
             cell.text:SetText(display_level)
         end,
         cmp = function(record_a, record_b, desc)
-            return sort_util.compare(record_a.level, record_b.level, desc)
+            local lvl_a = record_a.item_level and record_a.item_level > 0 and record_a.item_level or record_a.level
+            local lvl_b = record_b.item_level and record_b.item_level > 0 and record_b.item_level or record_b.level
+            return sort_util.compare(lvl_a, lvl_b, desc)
         end,
     },
     {
@@ -360,11 +362,21 @@ M.auctions_columns = {
         end,
     },
     {
-        title = 'High Bidder',
+        title = 'Status / Bidder',
         width = .21,
         align = 'CENTER',
         fill = function(cell, record)
-            cell.text:SetText(record.high_bidder or EasyAH.color.red 'No Bids')
+            if record.sale_status == 1 then
+                cell.text:SetText(EasyAH.color.green('Sold!'))
+            elseif record.high_bidder then
+                cell.text:SetText(EasyAH.color.green(record.high_bidder))
+            elseif record.undercut then
+                cell.text:SetText(EasyAH.color.red('Undercut (' .. (record.lowest_competitor and money.to_string2(record.lowest_competitor) or '') .. ')'))
+            elseif record.checked_undercut then
+                cell.text:SetText(EasyAH.color.green('Lowest Price'))
+            else
+                cell.text:SetText(EasyAH.color.yellow('No Bids'))
+            end
         end,
         cmp = function(record_a, record_b, desc)
             if not record_a.high_bidder and not record_b.high_bidder then

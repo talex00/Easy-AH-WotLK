@@ -107,16 +107,17 @@ function M.vendor_sell_price(item_id)
 	local vendor_price = EasyAH.select(11, GetItemInfo(item_id))
 	if type(vendor_price) == 'number' then
 		if vendor_price > 0 then return vendor_price / charges, false end
-		return nil -- cannot be sold to a merchant
+		return 0, false -- Item cannot be sold to a merchant (vendor price is 0)
 	end
 
 	local own_price = EasyAH.account_data.merchant_sell[item_id]
-	if type(own_price) == 'number' and own_price > 0 then return own_price, true end
+	if type(own_price) == 'number' then return own_price, true end
 
 	local cached = item_info(item_id)
-	if cached and cached.vendor_price and cached.vendor_price > 0 then
+	if cached and cached.vendor_price then
 		return cached.vendor_price / charges, true
 	end
+	return 0, true
 end
 
 -- How many items we currently hold a vendor sell / buy price for.
@@ -151,6 +152,7 @@ function M.item_info(item_id)
 end
 
 function M.item_id(item_name)
+	if not EasyAH.account_data or not EasyAH.account_data.item_ids or not item_name then return end
 	return EasyAH.account_data.item_ids[strlower(item_name)]
 end
 
