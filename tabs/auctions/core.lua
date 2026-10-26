@@ -2,12 +2,14 @@ EasyAH_module 'EasyAH.tabs.auctions'
 
 local T = require 'T'
 local EasyAH = require 'EasyAH'
+local info = require 'EasyAH.util.info'
 local scan_util = require 'EasyAH.util.scan'
 local scan = require 'EasyAH.core.scan'
 
 local tab = EasyAH.tab 'Auctions'
 
 auction_records = T.acquire()
+M.auction_records = auction_records
 
 function tab.OPEN()
     frame:Show()
