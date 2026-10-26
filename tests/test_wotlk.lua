@@ -126,4 +126,13 @@ assert(q.bid == 5000 and q.buyout == 10000, 'quote prices mismatch')
 assert(q.low_profit == false, 'zero vendor price should never trigger low_profit')
 print('  Zero-vendor pricing and quoting passed.')
 
+print('\n=== 8. Testing Check Undercuts in Auctions Tab ===')
+local auctions = require 'EasyAH.tabs.auctions'
+assert(auctions.check_undercuts, 'check_undercuts function missing')
+auctions.check_undercuts()
+local mock_ar = {item_id = 2589, item_key = '2589:0', name = 'Linen Cloth', buyout_price = 10000, unit_buyout_price = 500, sale_status = 0}
+tinsert(auctions.auction_records, mock_ar)
+auctions.check_undercuts()
+print('  check_undercuts executed successfully.')
+
 print('\n=== ALL TESTS PASSED SUCCESSFULLY! ===\n')

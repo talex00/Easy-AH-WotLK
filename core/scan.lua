@@ -54,9 +54,9 @@ M.can_get_all = can_get_all
 local function query(s) return s.params.queries[s.query_index] end
 local function ignore_owner(s)
     if s.params.get_all then return true end
-    if s.params.require_owner or s.snapshot or safety.is_armed() then return false end
+    if s.params.require_owner or safety.is_armed() then return false end
     if s.params.ignore_owner ~= nil then return s.params.ignore_owner end
-    return EasyAH.account_data.ignore_owner
+    return true
 end
 local scan_next, submit, scan_page, accept
 
@@ -202,12 +202,16 @@ submit = function()
         local ready = false
         return EasyAH.when(function()
             if updated or already_loaded(s) then
-                ready = true
-                local n = GetNumAuctionItems(s.params.type)
-                local check_limit = s.params.get_all and min(n or 0, 20) or min(n or 0, page_size(s))
-                for i = 1, check_limit do
-                    local ar = T.temp-info.auction(i, s.params.type)
-                    if not ar or (not ignore_owner(s) and not ar.owner) then ready = false; break end
+                if ignore_owner(s) then
+                    ready = true
+                else
+                    ready = true
+                    local n = GetNumAuctionItems(s.params.type)
+                    local check_limit = s.params.get_all and min(n or 0, 20) or min(n or 0, page_size(s))
+                    for i = 1, check_limit do
+                        local ar = T.temp-info.auction(i, s.params.type)
+                        if not ar or not ar.owner then ready = false; break end
+                    end
                 end
             end
             return ready or ((updated or already_loaded(s)) and GetTime() - sent_at > 2) or GetTime() - sent_at > (s.params.get_all and 20 or 8)

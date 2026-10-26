@@ -396,7 +396,7 @@ function M.post_all()
             last_key = r.key
             r.unit_vendor_price = unit_vendor_price(r.key)
             if sp == 0 then
-                local q = scan_util.item_query(r.item_id, 0, 1)
+                local q = scan_util.item_query(r.item_id, 0, 0)
                 if not q then b.skipped=b.skipped+1; tinsert(latest_plan, 'SKIP '..r.name..': item unavailable'); return EasyAH.thread(prepare) end
                 market_scanning = true
                 status_bar:set_text('Planning: scanning ' .. r.name)
@@ -404,7 +404,6 @@ function M.post_all()
                 scan_id = scan.start{
                     type = 'list',
                     server_sort = { column = 'buyout', reverse = false },
-                    require_owner = true,
                     market_item_keys = {r.key},
                     queries = {q},
                     on_complete = function()
@@ -775,7 +774,6 @@ function refresh_entries()
 		scan_id = scan.start{
             type = 'list',
             server_sort = { column = 'buyout', reverse = false },
-            require_owner = true,
             market_item_keys = {item_key},
 			queries = T.list(query),
 			on_page_loaded = function(page, total_pages)
