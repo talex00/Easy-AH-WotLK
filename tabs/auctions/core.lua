@@ -97,7 +97,6 @@ function M.check_undercuts()
     undercut_scan_id = scan.start{
         type = 'list',
         queries = queries,
-        server_sort = { column = 'buyout', reverse = false },
         on_start_query = function()
             current_q = current_q + 1
             status_bar:update_status(current_q / getn(targets), 0)

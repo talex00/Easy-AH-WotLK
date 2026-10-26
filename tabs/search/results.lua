@@ -207,7 +207,6 @@ function start_search(queries, continuation)
 
 	search_scan_id = scan.start{
 		type = 'list',
-		server_sort = { column = 'buyout', reverse = false },
 		queries = queries,
 		auto_buy_validator = search.auto_buy_validator,
 		auto_bid_validator = search.auto_bid_validator,

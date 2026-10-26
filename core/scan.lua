@@ -187,11 +187,6 @@ submit = function()
         tinsert(s.listeners, EasyAH.event_listener(event_name, function() updated = true end))
         local sent_at = GetTime()
         local q = query(s).blizzard_query
-        if s.params.server_sort and SortAuctionSetSort and SortAuctionApplySort then
-            if SortAuctionClearSort then SortAuctionClearSort(s.params.type) end
-            SortAuctionSetSort(s.params.type, s.params.server_sort.column or 'buyout', s.params.server_sort.reverse or false)
-            SortAuctionApplySort(s.params.type)
-        end
         if s.params.type == 'owner' then GetOwnerAuctionItems(s.page)
         elseif s.params.type == 'bidder' then GetBidderAuctionItems(s.page)
         elseif s.params.get_all then
