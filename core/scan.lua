@@ -105,10 +105,7 @@ scan_page = function(i)
     end
     local ar = info.auction(i, s.params.type)
     if not ar then
-        if s.params.get_all then
-            return scan_page(i + 1)
-        end
-        return finish(s, false, 'Incomplete item data; refresh and try again')
+        return scan_page(i + 1)
     end
     ar.index, ar.page, ar.query_type = i, s.page, s.params.type
     ar.blizzard_query = query(s).blizzard_query
@@ -213,10 +210,10 @@ submit = function()
                     if not ar or (not ignore_owner(s) and not ar.owner) then ready = false; break end
                 end
             end
-            return ready or GetTime() - sent_at > (s.params.get_all and 20 or 8)
+            return ready or ((updated or already_loaded(s)) and GetTime() - sent_at > 2) or GetTime() - sent_at > (s.params.get_all and 20 or 8)
         end, function()
             cleanup(s)
-            if not ready then
+            if not updated and not already_loaded(s) and not ready then
                 s.retries = (s.retries or 0) + 1
                 if s.retries > 2 then return finish(s, false, 'Incomplete auction response/owners') end
                 return submit()

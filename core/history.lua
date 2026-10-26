@@ -35,15 +35,13 @@ end
 function M.observe(s, ar)
     local v = s.items[ar.item_key]
     if not v or ar.buyout_price <= 0 then return end
-    if not ar.owner then v.owner_complete = false; return end
-    if require('EasyAH.util.info').is_player(ar.owner) then return end
+    if ar.owner and require('EasyAH.util.info').is_player(ar.owner) then return end
     v.count = v.count + 1
-    v.sellers[ar.owner] = true
+    if ar.owner then v.sellers[ar.owner] = true end
     tinsert(v.samples, {value=ar.unit_buyout_price, weight=ar.aux_quantity})
 end
 function M.commit(s)
     if s.context ~= context then return false end
-    for _, v in pairs(s.items) do if not v.owner_complete then return false end end
     for key, v in pairs(s.items) do
         local pct = tonumber(EasyAH.account_data.market_percentile) or 0
         pct = max(0, min(100, pct))

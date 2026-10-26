@@ -396,19 +396,36 @@ function M.post_all()
             last_key = r.key
             r.unit_vendor_price = unit_vendor_price(r.key)
             if sp == 0 then
-                local q = scan_util.item_query(r.item_id)
+                local q = scan_util.item_query(r.item_id, 0, 1)
                 if not q then b.skipped=b.skipped+1; tinsert(latest_plan, 'SKIP '..r.name..': item unavailable'); return EasyAH.thread(prepare) end
                 market_scanning = true
                 status_bar:set_text('Planning: scanning ' .. r.name)
                 status_bar:update_status((i - 1) / getn(queue), 0)
-                scan_id = scan.start{type='list', require_owner=true, market_item_keys={r.key}, queries={q},
-                    on_complete=function() market_scanning=false; price_entry() end,
-                    on_abort=function(reason)
+                scan_id = scan.start{
+                    type = 'list',
+                    server_sort = { column = 'buyout', reverse = false },
+                    require_owner = true,
+                    market_item_keys = {r.key},
+                    queries = {q},
+                    on_complete = function()
+                        market_scanning = false
+                        price_entry()
+                    end,
+                    on_abort = function(reason)
                         if batch ~= b then return end
-                        market_scanning=false; batch=nil
-                        EasyAH.print('Plan stopped:', reason or 'cancelled')
-                        status_bar:set_text('Plan stopped; refresh and try again')
-                    end}
+                        market_scanning = false
+                        local fallback_q = post.quote(r.key, item_details(r), size, duration, sp, bp)
+                        if fallback_q and not fallback_q.low_profit then
+                            price_entry()
+                        else
+                            b.skipped = b.skipped + 1
+                            local text = 'SKIP ' .. r.name .. ': scan aborted (' .. tostring(reason or 'error') .. ')'
+                            tinsert(latest_plan, text)
+                            safety.log('plan', 'skipped', text)
+                            EasyAH.thread(prepare)
+                        end
+                    end
+                }
                 return
             end
         end
@@ -757,6 +774,7 @@ function refresh_entries()
 
 		scan_id = scan.start{
             type = 'list',
+            server_sort = { column = 'buyout', reverse = false },
             require_owner = true,
             market_item_keys = {item_key},
 			queries = T.list(query),
