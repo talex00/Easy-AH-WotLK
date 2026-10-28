@@ -24,6 +24,9 @@ function EasyAH.handle.LOAD2()
         if a.autoprice[key] <= 0 then a.autoprice[key] = defaults[key] end
     end
     a.autoprice.bid_vs_buyout = min(1, a.autoprice.bid_vs_buyout)
-    a.schema_version = 2
+    if not a.schema_version or a.schema_version < 3 then
+        if a.autoprice.min_market_sample == 3 then a.autoprice.min_market_sample = 0 end
+        a.schema_version = 3
+    end
     EasyAH.frame:SetScale(a.scale)
 end

@@ -23,7 +23,7 @@ M.AUTOPRICE_DEFAULTS = {
 	de_reco_flat = 30,
 	vendor_reco = 1.35,
 	review_multiple = 5,
-	min_market_sample = 3,
+	min_market_sample = 0,
 }
 
 
@@ -80,8 +80,16 @@ function M.auto_price(key, item_id, slot, quality, level, typed_buyout, quantity
     if typed_buyout and typed_buyout > 0 then bp, source = typed_buyout, 'manual_buyout'
     elseif not snap then return 0, 0, 'scan_required'
     elseif market then
-        if snap.count < cfg('min_market_sample') then return 0, 0, 'review_thin_market' end
-        bp, source = undercut(market, quantity), 'market'
+        local min_sample = cfg('min_market_sample')
+        if min_sample > 0 and snap.count < min_sample then
+            if historical and historical > 0 then
+                bp, source = historical * cfg('value_buyout'), 'history'
+            else
+                return 0, 0, 'review_thin_market'
+            end
+        else
+            bp, source = undercut(market, quantity), 'market'
+        end
     elseif historical and historical > 0 then bp, source = historical * cfg('value_buyout'), 'history'
     elseif vendor_buy and vendor_buy > 0 then bp, source = vendor_buy * cfg('merchant_buy_buyout'), 'vendor_buy'
     elseif vendor and vendor > 0 then

@@ -395,7 +395,9 @@ function M.post_all()
         if r.key ~= last_key then
             last_key = r.key
             r.unit_vendor_price = unit_vendor_price(r.key)
-            if sp == 0 and not history.market_status(r.key) then
+            local snap = history.market_status(r.key)
+            local has_fresh_market = snap and snap.value and (GetTime() - snap.time < 120)
+            if sp == 0 and not has_fresh_market then
                 local q = scan_util.item_query(r.item_id)
                 if not q then b.skipped=b.skipped+1; tinsert(latest_plan, 'SKIP '..r.name..': item unavailable'); return EasyAH.thread(prepare) end
                 market_scanning = true
