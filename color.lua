@@ -22,11 +22,11 @@ end
 M.color = immutable-{
 	none = setmetatable({}, {__metatable=false, __newindex=pass, __call=function(_, v) return v end, __concat=function(_, v) return v end}),
 	text = immutable-{enabled = C(255, 254, 250, 1), disabled = C(147, 151, 139, 1)},
-	label = immutable-{enabled = C(216, 225, 211, 1), disabled = C(150, 148, 140, 1)},
+	label = immutable-{enabled = C(255, 209, 0, 1), disabled = C(150, 148, 140, 1)},
 	link = C(153, 255, 255, 1),
 	window = immutable-{background = C(24, 24, 24, .93), border = C(30, 30, 30, 1)},
-	panel = immutable-{background = C(24, 24, 24, 1), border = C(255, 255, 255, .03)},
-	content = immutable-{background = C(42, 42, 42, 1), border = C(0, 0, 0, 0)},
+	panel = immutable-{background = C(21, 17, 12, .95), border = C(146, 122, 80, .7)},
+	content = immutable-{background = C(8, 6, 4, .94), border = C(197, 169, 112, .9)},
 	state = immutable-{enabled = C(70, 140, 70, 1), disabled = C(140, 70, 70, 1)},
 
 	tooltip = immutable-{

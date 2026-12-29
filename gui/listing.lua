@@ -5,7 +5,7 @@ local EasyAH = require 'EasyAH'
 local gui = require 'EasyAH.gui'
 
 local ROW_HEIGHT = 15
-local ROW_TEXT_SIZE = 14
+local ROW_TEXT_SIZE = 11
 local HEAD_HEIGHT = 27
 local HEAD_SPACE = 2
 local DEFAULT_COL_INFO = {{width=1}}
@@ -58,7 +58,11 @@ local handlers = {
 
 local methods = {
     Update = function(self)
-        self.numRows = max(floor((self:GetParent():GetHeight() - HEAD_HEIGHT - HEAD_SPACE) / ROW_HEIGHT), 0)
+        if self.updating then return end
+        self.updating = true
+        local parent = self:GetParent()
+        local parent_height = parent and parent:GetHeight() or 0
+        self.numRows = max(floor((parent_height - HEAD_HEIGHT - HEAD_SPACE) / ROW_HEIGHT), 0)
 	    if getn(self.colInfo) > 1 or self.colInfo[1].name then
 		    self.headHeight = HEAD_HEIGHT
 	    else
@@ -71,14 +75,14 @@ local methods = {
 		    self.contentFrame:SetPoint('BOTTOMRIGHT', 0, 0)
 	    end
 
-	    local width = self.contentFrame:GetRight() - self.contentFrame:GetLeft()
+	    local width = self.contentFrame:GetWidth() or 0
 
 	    while getn(self.headCols) < getn(self.colInfo) do
 		    self:AddColumn()
 	    end
 
 	    for i, col in pairs(self.headCols) do
-		    if self.colInfo[i] then
+            if self.colInfo[i] and self.headHeight > 0 then
 			    col:Show()
 			    col:SetWidth(self.colInfo[i].width * width)
 			    col:SetHeight(self.headHeight)
@@ -114,7 +118,10 @@ local methods = {
 		    end
 	    end
 	    
-        if not self.rowData then return end
+        if not self.rowData then
+            self.updating = false
+            return
+        end
         FauxScrollFrame_Update(self.scrollFrame, getn(self.rowData), self.numRows, ROW_HEIGHT)
         local offset = FauxScrollFrame_GetOffset(self.scrollFrame)
         self.offset = offset
@@ -148,6 +155,7 @@ local methods = {
                 end
             end
         end
+        self.updating = false
     end,
 
     SetData = function(self, rowData)
@@ -172,17 +180,7 @@ local methods = {
         col.st = self
         col.colNum = colNum
 
-	    local text = col:CreateFontString()
-	    text:SetAllPoints()
-	    text:SetFont(gui.font, 12)
-	    text:SetTextColor(EasyAH.color.label.enabled())
-        col.text = text
-
-	    local tex = col:CreateTexture()
-	    tex:SetAllPoints()
-	    tex:SetTexture([[Interface\WorldStateFrame\WorldStateFinalScore-Highlight]])
-	    tex:SetTexCoord(.017, 1, .083, .909)
-	    tex:SetAlpha(.5)
+        col.text = gui.column_header(col)
 
         tinsert(self.headCols, col)
         
@@ -229,11 +227,7 @@ local methods = {
             row:SetPoint('TOPLEFT', 0, -(self.headHeight + HEAD_SPACE + (rowNum - 1) * ROW_HEIGHT))
             row:SetPoint('TOPRIGHT', 0, -(self.headHeight + HEAD_SPACE + (rowNum - 1) * ROW_HEIGHT))
         end
-        local highlight = row:CreateTexture()
-        highlight:SetAllPoints()
-        highlight:SetTexture(1, .9, 0, .4)
-        highlight:Hide()
-        row.highlight = highlight
+        row.highlight = gui.row_highlight(row, rowNum)
         row.st = self
 
         row.cols = T.acquire()
@@ -262,7 +256,8 @@ function M.new(parent)
     local st = CreateFrame('Frame', gui.unique_name(), parent)
     st:SetAllPoints()
 
-    st.numRows = max(floor((parent:GetHeight() - HEAD_HEIGHT - HEAD_SPACE) / ROW_HEIGHT), 0)
+    local parent_height = parent and parent:GetHeight() or 0
+    st.numRows = max(floor((parent_height - HEAD_HEIGHT - HEAD_SPACE) / ROW_HEIGHT), 0)
 
     local contentFrame = CreateFrame('Frame', nil, st)
     contentFrame:SetPoint('TOPLEFT', 0, 0)
@@ -276,18 +271,7 @@ function M.new(parent)
     scrollFrame:SetAllPoints(contentFrame)
     st.scrollFrame = scrollFrame
 
-    local scroll_bar = _G[scrollFrame:GetName() .. 'ScrollBar']
-    scroll_bar:ClearAllPoints()
-    scroll_bar:SetPoint('TOPRIGHT', st, -4, -HEAD_HEIGHT)
-    scroll_bar:SetPoint('BOTTOMRIGHT', st, -4, 4)
-    scroll_bar:SetWidth(10)
-    local thumbTex = scroll_bar:GetThumbTexture()
-    thumbTex:SetPoint('CENTER', 0, 0)
-    thumbTex:SetTexture(EasyAH.color.content.background())
-    thumbTex:SetHeight(150)
-    thumbTex:SetWidth(scroll_bar:GetWidth())
-    _G[scroll_bar:GetName() .. 'ScrollUpButton']:Hide()
-    _G[scroll_bar:GetName() .. 'ScrollDownButton']:Hide()
+    gui.list_scrollbar(scrollFrame, st, HEAD_HEIGHT)
 
     for name, func in pairs(methods) do
         st[name] = func
@@ -297,6 +281,8 @@ function M.new(parent)
     st.rows = T.acquire()
     st.handlers = T.acquire()
     st.colInfo = DEFAULT_COL_INFO
+    st:SetScript('OnShow', function(self) self:Update() end)
+    st:SetScript('OnSizeChanged', function(self) self:Update() end)
 
     return st
 end

@@ -138,7 +138,7 @@ do
 	frame = CreateFrame('Frame', 'EasyAH_settings_frame', UIParent)
 	tinsert(UISpecialFrames, 'EasyAH_settings_frame')
 	gui.set_window_style(frame)
-	gui.set_size(frame, 900, 660)
+	gui.set_size(frame, 900, 536)
 	frame:SetPoint('CENTER', 0, 40)
 	frame:SetToplevel(true)
 	frame:SetMovable(true)
@@ -179,29 +179,29 @@ do
 	frame.col3:SetPoint('TOPLEFT', frame.col2, 'TOPRIGHT', 4, 0)
 	frame.col3:SetPoint('BOTTOMRIGHT', 0, 0)
 
-	-- Column 1: General + Tooltip + UI scale
+	-- Column 1: General + tooltips
 	do
 		local title = gui.label(frame.col1, gui.font_size.large)
 		title:SetPoint('TOPLEFT', 12, -10)
 		title:SetText('General')
 	end
-	checkbox_row(frame.col1, 15, -34, 'Ignore owner names when scanning (faster)',
+	checkbox_row(frame.col1, 15, -34, 'Skip seller names during scans',
 		function() return EasyAH.account_data.ignore_owner end,
 		function(v) EasyAH.account_data.ignore_owner = v end)
-	checkbox_row(frame.col1, 15, -58, 'Show bid column in Post (after /reload)',
+	checkbox_row(frame.col1, 15, -58, 'Post: bid column (reload)',
 		function() return EasyAH.account_data.post_bid end,
 		function(v) EasyAH.account_data.post_bid = v end)
-	checkbox_row(frame.col1, 15, -82, 'Show crafting cost in profession window',
+	checkbox_row(frame.col1, 15, -82, 'Crafting costs',
 		function() return EasyAH.account_data.crafting_cost end,
 		function(v) EasyAH.account_data.crafting_cost = v end)
-	checkbox_row(frame.col1, 15, -106, 'Round auto-prices to clean values',
+	checkbox_row(frame.col1, 15, -106, 'Round auto-prices',
 		function() return EasyAH.account_data.round_prices end,
 		function(v) EasyAH.account_data.round_prices = v end)
 	checkbox_row(frame.col1, 15, -130, 'Remember manual prices per item',
 		function() return EasyAH.account_data.remember_prices end,
 		function(v) EasyAH.account_data.remember_prices = v end)
 
-	section(frame.col1, -166, 'Tooltip (shown when hovering items)')
+	section(frame.col1, -166, 'Item tooltips')
 	checkbox_row(frame.col1, 15, -190, 'Historical value',
 		function() return EasyAH.character_data.tooltip.value end,
 		function(v) EasyAH.character_data.tooltip.value = v end)
@@ -215,17 +215,17 @@ do
 		function() return EasyAH.character_data.tooltip.disenchant_distribution end,
 		function(v) EasyAH.character_data.tooltip.disenchant_distribution = v end)
 
-	section(frame.col1, -298, 'Vendor price (shown anywhere in the world)')
-	checkbox_row(frame.col1, 15, -322, 'Show vendor sell price on item tooltips',
+	section(frame.col1, -298, 'Vendor tooltips')
+	checkbox_row(frame.col1, 15, -322, 'Sell price',
 		function() return EasyAH.character_data.tooltip.merchant_sell end,
 		function(v) EasyAH.character_data.tooltip.merchant_sell = v end)
-	checkbox_row(frame.col1, 15, -346, 'Show vendor buy price on item tooltips',
+	checkbox_row(frame.col1, 15, -346, 'Buy price',
 		function() return EasyAH.character_data.tooltip.merchant_buy end,
 		function(v) EasyAH.character_data.tooltip.merchant_buy = v end)
-	checkbox_row(frame.col1, 15, -370, 'Add stack total next to the unit price',
+	checkbox_row(frame.col1, 15, -370, 'Stack total',
 		function() return EasyAH.character_data.tooltip.merchant_stack end,
 		function(v) EasyAH.character_data.tooltip.merchant_stack = v end)
-	checkbox_row(frame.col1, 15, -394, 'Mark unknown prices with a "?" line',
+	checkbox_row(frame.col1, 15, -394, 'Mark unknown prices (?)',
 		function() return EasyAH.character_data.tooltip.merchant_unknown end,
 		function(v) EasyAH.character_data.tooltip.merchant_unknown = v end)
 	do
@@ -239,18 +239,6 @@ do
 			status:SetText(EasyAH.color.text.disabled(text))
 		end)
 	end
-	do
-		local note = gui.label(frame.col1, gui.font_size.small)
-		note:SetPoint('TOPLEFT', 15, -440)
-		note:SetPoint('RIGHT', frame.col1, 'RIGHT', -12, 0)
-		note:SetJustifyH('LEFT')
-		if note.SetWordWrap then note:SetWordWrap(true) end
-		note:SetText(EasyAH.color.text.disabled('WoW 3.3.5a reports vendor sell prices through GetItemInfo, so they are known for every item in the client cache. Vendor buy prices are learned when you open a merchant window (items sold for honor/tokens are skipped).'))
-	end
-
-	slider_row(frame.col1, 15, -510, 'UI scale (%)', 50, 200, 5,
-		function() return EasyAH.round((EasyAH.account_data.scale or 1) * 100) end,
-		function(v) EasyAH.account_data.scale = v / 100; EasyAH.frame:SetScale(v / 100) end)
 
 	-- Column 2: Posting + Pricing & safety + Maintenance
 	do
@@ -301,21 +289,21 @@ do
 	do
 		local title = gui.label(frame.col3, gui.font_size.large)
 		title:SetPoint('TOPLEFT', 12, -10)
-		title:SetText('Advanced Auto-Price Coefficients')
+		title:SetText('Auto-pricing')
 	end
 
 	local coefficients = {
-		{'value_buyout', 'No-competition buyout: x historical value', 0.01, 2, 0.01},
+		{'value_buyout', 'No competition: × history', 0.01, 2, 0.01},
 		{'merchant_buy_buyout', 'Buyout vs. vendor buy price', 0.01, 3, 0.01},
 		{'vendor_base', 'Vendor multiplier: base', 0.01, 5, 0.01},
 		{'vendor_amp', 'Vendor multiplier: amplitude', 0, 10, 0.01},
 		{'vendor_decay', 'Vendor multiplier: decay (copper)', 50, 10000, 50},
 		{'bid_vs_buyout', 'Bid as fraction of buyout', 0.01, 1, 0.01},
 		{'de_reco_factor', 'Disenchant recommendation: value factor', 0, 2, 0.01},
-		{'de_reco_flat', 'Disenchant recommendation: flat bonus (copper)', 0, 500, 5},
-		{'vendor_reco', 'Vendor recommendation threshold multiplier', 0, 5, 0.01},
-		{'review_multiple', 'Skip auto-post above this x historical (0 = off)', 0, 20, 0.5},
-		{'min_market_sample', 'Min competing listings to trust market price (0 = off)', 0, 10, 1},
+		{'de_reco_flat', 'Disenchant bonus (copper)', 0, 500, 5},
+		{'vendor_reco', 'Vendor threshold multiplier', 0, 5, 0.01},
+		{'review_multiple', 'Skip above × history (0 = off)', 0, 20, 0.5},
+		{'min_market_sample', 'Min. competing lots (0 = off)', 0, 10, 1},
 	}
 
 	local y = -46
@@ -333,22 +321,4 @@ do
 		refresh_all()
 		EasyAH.print('Auto-price coefficients reset to defaults.')
 	end)
-	do
-		local note = gui.label(frame.col3, gui.font_size.small)
-		note:SetPoint('TOPLEFT', 15, y - 36)
-		note:SetPoint('RIGHT', frame.col3, 'RIGHT', -12, 0)
-		note:SetJustifyH('LEFT')
-		if note.SetWordWrap then note:SetWordWrap(true) end
-		note:SetText(EasyAH.color.text.disabled('These control the auto-price heuristic used in Post when Unit Starting Price is 0.'))
-	end
-end
-
-
-do
-    local theme = require 'EasyAH.gui.theme'
-    local button = gui.button(frame, 13)
-    button:SetPoint('TOPRIGHT', -88, -14)
-    button:SetWidth(156); button:SetHeight(24)
-    button:SetScript('OnClick', function() theme.toggle() end)
-    button:SetScript('OnUpdate', function() button:SetText(theme.current() == 'classic' and 'Theme: Classic' or 'Theme: Modern') end)
 end

@@ -135,7 +135,7 @@ function start_real_time_scan(query, search, continuation)
 		auto_bid_validator = search.auto_bid_validator,
 		on_scan_start = function()
 			search.status_bar:update_status(.9999, .9999)
-			search.status_bar:set_text('Scanning last page ...')
+			search.status_bar:set_text('Watching new auctions...')
 		end,
 		on_page_loaded = function(_, _, last_page)
 			next_page = last_page
@@ -172,7 +172,7 @@ function start_real_time_scan(query, search, continuation)
 		end,
 		on_abort = function()
 			search.status_bar:update_status(1, 1)
-			search.status_bar:set_text('Scan paused')
+			search.status_bar:set_text('Paused')
 
 			search.continuation = next_page or not ignore_page and query.blizzard_query.first_page or true
 
@@ -213,9 +213,9 @@ function start_search(queries, continuation)
 		on_scan_start = function()
 			search.status_bar:update_status(0, 0)
 			if continuation then
-				search.status_bar:set_text('Resuming scan...')
+				search.status_bar:set_text('Resuming...')
 			else
-				search.status_bar:set_text('Scanning auctions...')
+				search.status_bar:set_text('Scanning...')
 			end
 		end,
 		on_page_loaded = function(_, total_scan_pages)
@@ -224,7 +224,8 @@ function start_search(queries, continuation)
 			total_scan_pages = max(total_scan_pages, 1)
 			current_page = min(current_page, total_scan_pages)
 			search.status_bar:update_status((current_query - 1) / getn(queries), current_page / total_scan_pages)
-			search.status_bar:set_text(format('Scanning %d / %d (Page %d / %d)', current_query, total_queries, current_page, total_scan_pages))
+			local query = total_queries > 1 and format('Filter %d/%d   ', current_query, total_queries) or ''
+			search.status_bar:set_text(query .. format('Page %d/%d', current_page, total_scan_pages))
 		end,
 		on_page_scanned = function()
 			search.table:SetDatabase()
@@ -243,7 +244,7 @@ function start_search(queries, continuation)
 		end,
 		on_complete = function()
 			search.status_bar:update_status(1, 1)
-			search.status_bar:set_text('Scan complete')
+			search.status_bar:set_text(format('Results: %d', getn(search.records)))
 
 			if current_search() == search and frame.results:IsVisible() and getn(search.records) == 0 then
 				set_subtab(SAVED)
@@ -254,7 +255,7 @@ function start_search(queries, continuation)
 		end,
 		on_abort = function()
 			search.status_bar:update_status(1, 1)
-			search.status_bar:set_text('Scan paused')
+			search.status_bar:set_text('Paused')
 
 			if current_query then
 				search.continuation = {current_query, current_page + 1}
@@ -295,16 +296,16 @@ function M.start_getall_scan()
         queries = {{blizzard_query = T.acquire()}},
         on_scan_start = function()
             search.status_bar:update_status(0, 0)
-            search.status_bar:set_text('Requesting GetAll full market snapshot...')
+            search.status_bar:set_text('GetAll: waiting for data...')
         end,
         on_page_loaded = function(_, _, total)
             expected = total
-            search.status_bar:set_text(format('GetAll loading %d auctions...', total or 0))
+            search.status_bar:set_text(format('GetAll: 0/%d', total or 0))
         end,
         on_chunk = function(current, total)
             local pct = total > 0 and current / total or 0
             search.status_bar:update_status(pct, 0)
-            search.status_bar:set_text(format('Processing %d / %d (%.0f%%)', current, total, pct * 100))
+            search.status_bar:set_text(format('GetAll: %d/%d  (%.0f%%)', current, total, pct * 100))
         end,
         on_auction = function(ar)
             tinsert(search.records, ar)
@@ -312,8 +313,8 @@ function M.start_getall_scan()
         on_complete = function()
             search.status_bar:update_status(1, 1)
             local count = getn(search.records)
-            search.status_bar:set_text(count == expected and format('GetAll complete: %d auctions loaded', count)
-                or format('GetAll incomplete: %d / %d auctions readable', count, expected))
+            search.status_bar:set_text(count == expected and format('GetAll complete: %d', count)
+                or format('GetAll incomplete: %d/%d readable', count, expected))
             search.table:SetDatabase(search.records)
             search.active = false
             update_start_stop()
@@ -335,7 +336,7 @@ function M.execute(resume, real_time)
 	end
 
 	if resume then
-		search_box:SetText(current_search().filter_string)
+		search_box:SetText(current_search().filter_string or '')
 	end
 	local filter_string, first_page, last_page = search_box:GetText(), nil, nil
 

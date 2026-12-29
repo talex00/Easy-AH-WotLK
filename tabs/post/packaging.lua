@@ -3,23 +3,14 @@ local EasyAH = require 'EasyAH'
 local gui = require 'EasyAH.gui'
 local safety = require 'EasyAH.core.safety'
 local core_post = require 'EasyAH.core.post'
-local theme = require 'EasyAH.gui.theme'
 local owner, mode, syncing
 local buttons = {}
 
-function fit_post_window()
-    local scale = EasyAH.account_data.scale or 1
-    scale = min(scale, (UIParent:GetWidth() - 32) / 768, (UIParent:GetHeight() - 64) / 600)
-    if scale > 0 and EasyAH.frame:GetScale() ~= scale then EasyAH.frame:SetScale(scale) end
-end
 local function cap() return owner and max(1, floor(owner.max_stack or 1)) or 1 end
 local function busy() return batch_busy() or core_post.busy() or safety.busy() end
 local function feedback(text, invalid)
     packaging_feedback:SetText(text)
     packaging_feedback:SetTextColor(invalid and 1 or .6, invalid and .3 or .82, invalid and .25 or .55)
-end
-local function saved_label(size)
-    return size == 0 and 'Saved: maximum stacks. Remainder posted separately.' or ('Saved: ' .. size .. ' per lot. Remainder posted separately.')
 end
 function commit_packaging()
     if not owner or syncing or owner.max_charges then return true end
@@ -27,13 +18,13 @@ function commit_packaging()
     if busy() then return true end
     local size = mode == 'max' and 0 or mode == 'single' and 1 or tonumber(post_all_stack_input:GetText())
     if not safety.finite(size) or size < 0 or size ~= floor(size) or size > cap() or (mode == 'custom' and size < 1) then
-        feedback('Enter a whole number from 1 to ' .. cap() .. ', or choose Max.', true)
+        feedback('Enter 1 - ' .. cap(), true)
         return false
     end
     local settings = read_settings(owner.key)
     settings.post_all_stack_size = size
     write_settings(settings, owner.key)
-    feedback(saved_label(size))
+    feedback(mode == 'custom' and ('Saved: ' .. size) or '')
     return true
 end
 local function choose(value)
@@ -59,7 +50,7 @@ function load_packaging(record)
     syncing = true
     post_all_stack_input:SetText(tostring(size))
     syncing = false
-    if record.max_charges then feedback('Charge items stay whole; packaging does not split charges.')
+    if record.max_charges then feedback('Whole items only')
     else commit_packaging() end
     packaging_update_enabled()
 end
@@ -69,28 +60,38 @@ function packaging_update_enabled()
         if enabled and name ~= mode then button:Enable() else button:Disable() end
         button:SetText((name == mode and '* ' or '') .. (name == 'max' and 'Max' or name == 'single' and 'Single' or 'Custom'))
     end
-    if enabled and mode == 'custom' then post_all_stack_input:Show(); packaging_save:Enable()
-    else post_all_stack_input:Hide(); packaging_save:Disable() end
-    packaging_limit:SetText(owner and owner.max_charges and 'Physical items only' or ('Custom: 1 - ' .. cap()))
+    if enabled and mode == 'custom' then post_all_stack_input:Show(); packaging_save:Show()
+    else post_all_stack_input:Hide(); packaging_save:Hide() end
 end
 
-gui.horizontal_line(frame.parameters, -220)
 packaging_panel = CreateFrame('Frame', nil, frame.parameters)
-packaging_panel:SetPoint('TOPLEFT', 12, -226)
-packaging_panel:SetPoint('BOTTOMRIGHT', -12, 8)
-local title = gui.label(packaging_panel, 13)
-title:SetPoint('TOPLEFT', 2, -2); title:SetText('Post All packaging - this item only')
+packaging_panel:SetPoint('TOPLEFT', 10, -180)
+packaging_panel:SetPoint('BOTTOMRIGHT', -10, 4)
+gui.horizontal_line(packaging_panel, 0)
+local hint = CreateFrame('Frame', nil, packaging_panel)
+hint:SetPoint('LEFT', 2, -1); gui.set_size(hint, 90, 24)
+hint:EnableMouse(true)
+local title = gui.label(hint, 12)
+title:SetPoint('LEFT'); title:SetText('Post All stacks')
+hint:SetScript('OnEnter', function(self)
+    GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+    GameTooltip:SetText('Post All stacks')
+    GameTooltip:AddLine('Applies to this item only. Leftovers are posted separately.', 1, 1, 1, true)
+    GameTooltip:AddLine('Custom: 1 - ' .. cap(), 1, .82, 0)
+    GameTooltip:Show()
+end)
+hint:SetScript('OnLeave', function() GameTooltip:Hide() end)
 local function mode_button(name, text, x, width)
-    local btn = gui.button(packaging_panel, 13)
-    btn:SetPoint('TOPLEFT', x, -24); gui.set_size(btn, width, 24)
+    local btn = gui.button(packaging_panel, 12)
+    btn:SetPoint('LEFT', x, -1); gui.set_size(btn, width, 24)
     btn:SetText(text); btn:SetScript('OnClick', function() choose(name) end)
     buttons[name] = btn
 end
-mode_button('max', 'Max', 2, 86)
-mode_button('single', 'Single', 94, 64)
-mode_button('custom', 'Custom', 164, 72)
+mode_button('max', 'Max', 94, 52)
+mode_button('single', 'Single', 150, 62)
+mode_button('custom', 'Custom', 216, 72)
 post_all_stack_input = gui.editbox(packaging_panel)
-post_all_stack_input:SetPoint('TOPLEFT', 242, -24)
+post_all_stack_input:SetPoint('LEFT', 294, -1)
 gui.set_size(post_all_stack_input, 44, 24)
 post_all_stack_input:SetNumeric(true); post_all_stack_input:SetMaxLetters(4)
 post_all_stack_input:SetAlignment('CENTER')
@@ -99,23 +100,18 @@ post_all_stack_input.enter = function() if commit_packaging() then post_all_stac
 post_all_stack_input.focus_loss = function() commit_packaging() end
 post_all_stack_input.escape = function() if owner then load_packaging(owner) end end
 packaging_save = gui.button(packaging_panel, 13)
-packaging_save:SetPoint('TOPLEFT', 294, -24); gui.set_size(packaging_save, 62, 24)
+packaging_save:SetPoint('LEFT', 342, -1); gui.set_size(packaging_save, 56, 24)
 packaging_save:SetText('Save'); packaging_save:SetScript('OnClick', function() if commit_packaging() then post_all_stack_input:ClearFocus() end end)
-packaging_limit = gui.label(packaging_panel, 12)
-packaging_limit:SetPoint('TOPLEFT', 364, -24); gui.set_size(packaging_limit, 148, 24)
-packaging_limit:SetJustifyH('LEFT')
 packaging_feedback = gui.label(packaging_panel, 12)
-packaging_feedback:SetPoint('TOPLEFT', 2, -53); packaging_feedback:SetWidth(510); packaging_feedback:SetHeight(14)
+packaging_feedback:SetPoint('LEFT', 405, -1); gui.set_size(packaging_feedback, 110, 30)
 packaging_feedback:SetJustifyH('LEFT')
 packaging_panel:Hide()
 
 local function tool_button(text, x, width, callback)
     local btn = gui.button(frame.parameters, 13)
-    btn:SetPoint('TOPLEFT', x, -12); gui.set_size(btn, width, 26)
+    btn:SetPoint('TOPRIGHT', x, -14); gui.set_size(btn, width, 24)
     btn:SetText(text); btn:SetScript('OnClick', callback)
     return btn
 end
-plan_button = tool_button('Plan', 318, 58, show_plan)
-log_button = tool_button('Log', 382, 54, function() safety.show_log_window() end)
-theme_button = tool_button('Classic: Off', 442, 90, function() theme.toggle() end)
-theme_button:SetScript('OnUpdate', function() theme_button:SetText(theme.current() == 'classic' and 'Classic: On' or 'Classic: Off') end)
+plan_button = tool_button('Plan', -72, 60, show_plan)
+log_button = tool_button('Log', -10, 56, function() safety.show_log_window() end)

@@ -202,6 +202,9 @@ function Widget:GetFont() return self.__font or 'Fonts\\FRIZQT__.TTF', self.__fo
 function Widget:SetFont(f, size, flags)
   if type(f) ~= 'string' then error('SetFont: font path expected', 2) end
   if type(size) ~= 'number' then error('SetFont: size expected', 2) end
+  if size ~= size or size <= 0 then
+    error('SetFont(): invalid fontHeight: ' .. tostring(size) .. ', height must be > 0', 2)
+  end
   self.__font, self.__fontsize = f, size
   return 1
 end
@@ -685,12 +688,33 @@ function StartAuction(bid, buyout, duration, stack, num)
 end
 function CloseAuctionHouse() H.ah_closed = true end
 function SetAuctionsTabShowing(v) H.tab_showing = v end
+function PanelTemplates_SetNumTabs(f, n) f.numTabs = n end
+function PanelTemplates_SetTab(f, i) f.selectedTab = i end
+function PanelTemplates_TabResize() end
 function GetMerchantNumItems() return 0 end
 function LoadAddOn(name)
   if name == 'Blizzard_AuctionUI' and not H.loaded_addons[name] then
     H.loaded_addons[name] = 1
     AuctionFrame = CreateFrame('Frame', 'AuctionFrame', UIParent); AuctionFrame.__shown = false
+    AuctionFrame.numTabs = 3
+    AuctionFrameBrowse = CreateFrame('Frame', 'AuctionFrameBrowse', AuctionFrame)
+    AuctionFrameBid = CreateFrame('Frame', 'AuctionFrameBid', AuctionFrame)
+    AuctionFrameMoneyFrame = CreateFrame('Frame', 'AuctionFrameMoneyFrame', AuctionFrame)
     AuctionFrameAuctions = CreateFrame('Frame', 'AuctionFrameAuctions', AuctionFrame)
+    local pages = {AuctionFrameBrowse, AuctionFrameBid, AuctionFrameAuctions}
+    function AuctionFrameTab_OnClick(tab)
+      local id = tab:GetID()
+      PanelTemplates_SetTab(AuctionFrame, id)
+      for i, page in ipairs(pages) do if i == id then page:Show() else page:Hide() end end
+      SetAuctionsTabShowing(id == 3)
+    end
+    for i=1,3 do
+      local tab = CreateFrame('Button', 'AuctionFrameTab' .. i, AuctionFrame)
+      tab:SetID(i)
+      tab:SetScript('OnClick', function(self) AuctionFrameTab_OnClick(self) end)
+    end
+    AuctionFrame:SetScript('OnShow', function() AuctionFrameTab_OnClick(AuctionFrameTab1) end)
+    AuctionFrame:SetScript('OnHide', function() SetAuctionsTabShowing(false); CloseAuctionHouse() end)
     AuctionFrameAuctions:SetScript('OnEvent', function() end)
     AuctionDressUpFrame = CreateFrame('Frame', 'AuctionDressUpFrame', UIParent)
     function AuctionFrame_Show() if AuctionFrame:IsShown() then AuctionFrameBrowse_Update() else ShowUIPanel(AuctionFrame) end end

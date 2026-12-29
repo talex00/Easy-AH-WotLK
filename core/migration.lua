@@ -28,5 +28,4 @@ function EasyAH.handle.LOAD2()
         if a.autoprice.min_market_sample == 3 then a.autoprice.min_market_sample = 0 end
         a.schema_version = 3
     end
-    EasyAH.frame:SetScale(a.scale)
 end

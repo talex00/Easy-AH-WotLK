@@ -13,6 +13,21 @@ local price_per_unit = false
 
 local HEAD_HEIGHT = 27
 local HEAD_SPACE = 2
+local MIN_ROW_HEIGHT = 10
+local FALLBACK_ROW_HEIGHT = 18
+
+-- The embedded tabs are built while the EasyAH canvas is still hidden, so
+-- parent:GetHeight() can be unresolved (or just the header height) at load.
+-- Build with a readable placeholder height and relayout once shown.
+local function initial_row_height(parent, rows)
+    local height = parent and parent:GetHeight() or 0
+    local available = height - HEAD_HEIGHT - HEAD_SPACE
+    if rows > 0 and available > 0 then
+        local row_height = available / rows
+        if row_height >= MIN_ROW_HEIGHT then return row_height end
+    end
+    return FALLBACK_ROW_HEIGHT
+end
 
 local TIME_LEFT_STRINGS = {
 	EasyAH.color.red'30m', -- Short
@@ -101,7 +116,7 @@ M.search_columns = {
         end,
     },
     {
-        title = 'Auctions',
+        title = 'Lots',
         width = .06,
         align = 'CENTER',
         fill = function(cell, record, count, own, expandable)
@@ -125,7 +140,7 @@ M.search_columns = {
         end,
     },
     {
-        title = 'Stack\nSize',
+        title = 'Stack',
         width = .055,
         align = 'CENTER',
         fill = function(cell, record)
@@ -136,7 +151,7 @@ M.search_columns = {
         end,
     },
     {
-        title = 'Time\nLeft',
+        title = 'Time',
         width = .04,
         align = 'CENTER',
         fill = function(cell, record)
@@ -166,7 +181,7 @@ M.search_columns = {
         end,
     },
     {
-        title = {'Auction Bid\n(per item)', 'Auction Bid\n(per stack)'},
+        title = {'Bid / item', 'Bid / stack'},
         width = .125,
         align = 'RIGHT',
         isPrice = true,
@@ -214,7 +229,7 @@ M.search_columns = {
         end,
     },
     {
-        title = {'Auction Buyout\n(per item)', 'Auction Buyout\n(per stack)'},
+        title = {'Buyout / item', 'Buyout / stack'},
         width = .125,
         align = 'RIGHT',
         isPrice = true,
@@ -232,7 +247,7 @@ M.search_columns = {
         end,
     },
     {
-        title = '% Hist.\nValue',
+        title = 'Hist. %',
         width = .08,
         align = 'CENTER',
         fill = function(cell, record)
@@ -271,7 +286,7 @@ M.auctions_columns = {
         end,
     },
     {
-        title = 'Auctions',
+        title = 'Lots',
         width = .06,
         align = 'CENTER',
         fill = function(cell, record, count, own, expandable)
@@ -292,7 +307,7 @@ M.auctions_columns = {
         end,
     },
     {
-        title = 'Stack\nSize',
+        title = 'Stack',
         width = .055,
         align = 'CENTER',
         fill = function(cell, record)
@@ -303,7 +318,7 @@ M.auctions_columns = {
         end,
     },
     {
-        title = 'Time\nLeft',
+        title = 'Time',
         width = .04,
         align = 'CENTER',
         fill = function(cell, record)
@@ -314,7 +329,7 @@ M.auctions_columns = {
         end,
     },
     {
-        title = {'Auction Bid\n(per item)', 'Auction Bid\n(per stack)'},
+        title = {'Bid / item', 'Bid / stack'},
         width = .125,
         align = 'RIGHT',
         isPrice = true,
@@ -344,7 +359,7 @@ M.auctions_columns = {
         end,
     },
     {
-        title = {'Auction Buyout\n(per item)', 'Auction Buyout\n(per stack)'},
+        title = {'Buyout / item', 'Buyout / stack'},
         width = .125,
         align = 'RIGHT',
         isPrice = true,
@@ -403,7 +418,7 @@ M.bids_columns = {
         end,
     },
     {
-        title = 'Auctions',
+        title = 'Lots',
         width = .06,
         align = 'CENTER',
         fill = function(cell, record, count, own, expandable)
@@ -424,7 +439,7 @@ M.bids_columns = {
         end,
     },
     {
-        title = 'Stack\nSize',
+        title = 'Stack',
         width = .055,
         align = 'CENTER',
         fill = function(cell, record)
@@ -435,7 +450,7 @@ M.bids_columns = {
         end,
     },
     {
-        title = 'Time\nLeft',
+        title = 'Time',
         width = .04,
         align = 'CENTER',
         fill = function(cell, record)
@@ -465,7 +480,7 @@ M.bids_columns = {
         end,
     },
     {
-        title = {'Auction Bid\n(per item)', 'Auction Bid\n(per stack)'},
+        title = {'Bid / item', 'Bid / stack'},
         width = .125,
         align = 'RIGHT',
         isPrice = true,
@@ -495,7 +510,7 @@ M.bids_columns = {
         end,
     },
     {
-        title = {'Auction Buyout\n(per item)', 'Auction Buyout\n(per stack)'},
+        title = {'Buyout / item', 'Buyout / stack'},
         width = .125,
         align = 'RIGHT',
         isPrice = true,
@@ -549,12 +564,51 @@ end
 
 local methods = {
 
+    UpdateLayout = function(self)
+        if self.updatingLayout then return end
+        self.updatingLayout = true
+        local rows = getn(self.rows)
+        if rows > 0 then
+            local parent = self:GetParent()
+            local height = parent and parent:GetHeight() or 0
+            local available = height - HEAD_HEIGHT - HEAD_SPACE
+            local row_height = available / rows
+            if row_height >= MIN_ROW_HEIGHT then
+                self.ROW_HEIGHT = row_height
+                for i, row in ipairs(self.rows) do
+                    row:SetHeight(row_height)
+                    row:ClearAllPoints()
+                    local offset = -(HEAD_HEIGHT + HEAD_SPACE + (i - 1) * row_height)
+                    row:SetPoint('TOPLEFT', 0, offset)
+                    row:SetPoint('TOPRIGHT', 0, offset)
+                    for _, cell in ipairs(row.cells) do
+                        cell:SetHeight(row_height)
+                        if cell.spacer then cell.spacer:SetHeight(row_height) end
+                        if cell.iconBtn then
+                            cell.iconBtn:SetHeight(row_height)
+                            cell.iconBtn:SetWidth(row_height)
+                        end
+                    end
+                end
+                local font_size = max(1, min(gui.font_size.medium, row_height))
+                for _, row in ipairs(self.rows) do
+                    for _, cell in ipairs(row.cells) do
+                        if cell.text then cell.text:SetFont(gui.font, font_size) end
+                    end
+                end
+                FauxScrollFrame_Update(self.scrollFrame, self.rowInfo.numDisplayRows, rows, self.ROW_HEIGHT)
+            end
+        end
+        self:ResizeColumns()
+        self.updatingLayout = false
+    end,
+
     ResizeColumns = function(self)
         local weight = 0
         for _, cell in pairs(self.headCells) do
             weight = weight + cell.info.width
         end
-        weight = (self.contentFrame:GetRight() - self.contentFrame:GetLeft()) / weight
+        weight = (self.contentFrame:GetWidth() or 0) / weight
         for i, cell in pairs(self.headCells) do
             local width = cell.info.width * weight
             cell:SetWidth(width)
@@ -731,19 +785,15 @@ local methods = {
 		    FauxScrollFrame_SetOffset(self.scrollFrame, maxOffset)
 	    end
 
-        for _, cell in pairs(self.headCells) do
-            local tex = cell:GetNormalTexture()
-            tex:SetTexture[[Interface\WorldStateFrame\WorldStateFinalScore-Highlight]]
-            tex:SetTexCoord(.017, 1, .083, .909)
-            tex:SetAlpha(.5)
-        end
-
-        if getn(self.sorts) > 0 then
-            local last_sort = self.sorts[1]
-            if last_sort.descending then
-                self.headCells[last_sort.index]:GetNormalTexture():SetTexture(.8, .6, 1, .8)
+        local primary = self.sorts[1]
+        for i, cell in ipairs(self.headCells) do
+            if primary and primary.index == i then
+                cell.arrow:SetTexCoord(0, .5625, primary.descending and 1 or 0, primary.descending and 0 or 1)
+                cell.arrow:Show()
+                cell:GetFontString():SetTextColor(EasyAH.color.label.enabled())
             else
-                self.headCells[last_sort.index]:GetNormalTexture():SetTexture(.6, .8, 1, .8)
+                cell.arrow:Hide()
+                cell:GetFontString():SetTextColor(EasyAH.color.text.enabled())
             end
         end
 
@@ -926,7 +976,7 @@ local methods = {
 function M.new(parent, rows, columns)
     local rt = CreateFrame('Frame', nil, parent)
     rt.columns = columns
-    rt.ROW_HEIGHT = (parent:GetHeight() - HEAD_HEIGHT - HEAD_SPACE) / rows
+    rt.ROW_HEIGHT = initial_row_height(parent, rows)
     rt.expanded = {}
     rt.handlers = {}
     rt.sorts = {}
@@ -938,11 +988,14 @@ function M.new(parent, rows, columns)
     end
 
     rt:SetScript('OnShow', function(self)
-        for _, cell in pairs(self.headCells) do
-            if cell.info.isPrice then
-                cell:SetText(cell.info.title[price_per_unit and 1 or 2])
+        if self.headCells then
+            for _, cell in pairs(self.headCells) do
+                if cell.info.isPrice then
+                    cell:SetText(cell.info.title[price_per_unit and 1 or 2])
+                end
             end
         end
+        if self.rows then self:UpdateLayout() end
     end)
 
     local contentFrame = CreateFrame('Frame', nil, rt)
@@ -958,18 +1011,7 @@ function M.new(parent, rows, columns)
     rt.scrollFrame = scrollFrame
     FauxScrollFrame_Update(rt.scrollFrame, 0, rows, rt.ROW_HEIGHT)
 
-    local scrollBar = _G[scrollFrame:GetName() .. 'ScrollBar']
-    scrollBar:ClearAllPoints()
-    scrollBar:SetPoint('TOPRIGHT', rt, -4, -HEAD_HEIGHT)
-    scrollBar:SetPoint('BOTTOMRIGHT', rt, -4, 4)
-    scrollBar:SetWidth(10)
-    local thumbTex = scrollBar:GetThumbTexture()
-    thumbTex:SetPoint('CENTER', 0, 0)
-    thumbTex:SetTexture(EasyAH.color.content.background())
-    thumbTex:SetHeight(150)
-    thumbTex:SetWidth(scrollBar:GetWidth())
-    _G[scrollBar:GetName() .. 'ScrollUpButton']:Hide()
-    _G[scrollBar:GetName() .. 'ScrollDownButton']:Hide()
+    gui.list_scrollbar(scrollFrame, rt, HEAD_HEIGHT)
 
     rt.headCells = {}
     for i, column in ipairs(rt.columns) do
@@ -987,20 +1029,15 @@ function M.new(parent, rows, columns)
 
         cell:SetScript('OnClick', rt.OnHeadColumnClick)
 
-        local text = cell:CreateFontString()
-        text:SetJustifyH('CENTER')
-        text:SetFont(gui.font, 12)
-        text:SetTextColor(EasyAH.color.label.enabled())
+        local text = gui.column_header(cell)
         cell:SetFontString(text)
-        if not column.isPrice then cell:SetText(column.title or '') end -- TODO
-        text:SetAllPoints()
-
-        local tex = cell:CreateTexture()
-        tex:SetAllPoints()
-        tex:SetTexture([[Interface\WorldStateFrame\WorldStateFinalScore-Highlight]])
-        tex:SetTexCoord(.017, 1, .083, .909)
-        tex:SetAlpha(.5)
-        cell:SetNormalTexture(tex)
+        cell:SetText(column.isPrice and column.title[price_per_unit and 1 or 2] or column.title or '')
+        local arrow = cell:CreateTexture(nil, 'OVERLAY')
+        arrow:SetTexture([[Interface\Buttons\UI-SortArrow]])
+        arrow:SetPoint('BOTTOM', cell, 'BOTTOM', 0, 1)
+        gui.set_size(arrow, 8, 6)
+        arrow:Hide()
+        cell.arrow = arrow
 
         local tex = cell:CreateTexture()
         tex:SetAllPoints()
@@ -1029,18 +1066,14 @@ function M.new(parent, rows, columns)
 	        row:SetPoint('TOPLEFT', 0, -(HEAD_HEIGHT + HEAD_SPACE + (i - 1) * rt.ROW_HEIGHT))
 	        row:SetPoint('TOPRIGHT', 0, -(HEAD_HEIGHT + HEAD_SPACE + (i - 1) * rt.ROW_HEIGHT))
         end
-        local highlight = row:CreateTexture()
-        highlight:SetAllPoints()
-        highlight:SetTexture(1, .9, 0, .5)
-        highlight:Hide()
-        row.highlight = highlight
+        row.highlight = gui.row_highlight(row, i)
 
         row.cells = {}
         for j, column in ipairs(rt.columns) do
             local cell = CreateFrame('Frame', nil, row)
             local text = cell:CreateFontString()
             cell.text = text
-            text:SetFont(gui.font, min(14, rt.ROW_HEIGHT))
+            text:SetFont(gui.font, max(1, min(gui.font_size.medium, rt.ROW_HEIGHT)))
             text:SetJustifyH(column.align or 'LEFT')
             text:SetJustifyV('MIDDLE')
             text:SetPoint('TOPLEFT', 1, -1)
@@ -1055,12 +1088,6 @@ function M.new(parent, rows, columns)
                 cell:SetPoint('TOPLEFT', row.cells[j - 1], 'TOPRIGHT')
             end
 
-            if mod(j, 2) == 1 then
-                local tex = cell:CreateTexture()
-                tex:SetAllPoints()
-                tex:SetTexture(.3, .3, .3, .2)
-            end
-
             if column.init then
                 column.init(rt, cell)
             end
@@ -1068,16 +1095,11 @@ function M.new(parent, rows, columns)
             tinsert(row.cells, cell)
         end
 
-        if mod(i, 2) == 0 then
-            local tex = row:CreateTexture()
-            tex:SetAllPoints()
-            tex:SetTexture(.3, .3, .3, .3)
-        end
-
         tinsert(rt.rows, row)
     end
 
     rt:SetAllPoints()
     rt:ResizeColumns()
+    rt:SetScript('OnSizeChanged', function(self) self:UpdateLayout() end)
     return rt
 end

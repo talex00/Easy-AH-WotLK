@@ -242,4 +242,142 @@ viewport:GetScript('OnShow')(viewport)
 assert(not inventory.rows[12]:IsShown() and inventory.rows[11].item_record == records[19])
 listing.populate(inventory, {records[1]})
 assert(inventory.rows[1].item_record == records[1] and not inventory.rows[2]:IsShown())
+print('\n=== 11b. Auction table geometry with unresolved parents ===')
+local auction_listing = require 'EasyAH.gui.auction_listing'
+local parent = CreateFrame('Frame', nil, UIParent)
+parent:SetHeight(29) -- header only: no room for rows at load
+local table_columns = {
+    {title='Item', width=1, fill=function(cell, record) cell.text:SetText(record.name or '') end},
+}
+local tbl = auction_listing.new(parent, 4, table_columns)
+assert(tbl.ROW_HEIGHT > 0, 'row height must be positive when parent height is unresolved')
+assert(tbl.rows[4]:GetHeight() > 0, 'rows must have a positive height at creation')
+for _, row in ipairs(tbl.rows) do
+    for _, cell in ipairs(row.cells) do
+        local _, size = cell.text:GetFont()
+        assert(size > 0, 'cell font height must be positive')
+    end
+end
+parent:SetHeight(29 + 4 * 20)
+tbl:UpdateLayout()
+assert(abs(tbl.ROW_HEIGHT - 20) < .01, 'table must reflow to the real parent height')
+assert(abs(tbl.rows[4]:GetHeight() - 20) < .01, 'row height must follow the reflow')
+local _, reflow_font = tbl.rows[4].cells[1].text:GetFont()
+assert(reflow_font > 0 and reflow_font <= 12, 'cell font must stay readable after reflow')
+parent:SetHeight(0)
+tbl:UpdateLayout()
+assert(tbl.ROW_HEIGHT > 0, 'an unresolved parent must not corrupt the row height')
+print('\n=== 11c. Listing geometry and item row background ===')
+local listing_ui = require 'EasyAH.gui.listing'
+local list_parent = CreateFrame('Frame', nil, UIParent)
+list_parent.GetHeight = function() return nil end
+local list = listing_ui.new(list_parent)
+list.contentFrame.GetWidth = function() return nil end
+list.contentFrame.GetRight = function() return nil end
+list.contentFrame.GetLeft = function() return nil end
+list:SetColInfo{{name='Name', width=1}}
+list:Update()
+assert(list.numRows == 0, 'listing must tolerate unresolved parent geometry')
+
+local item_listing_ui = require 'EasyAH.gui.item_listing'
+local item_parent = CreateFrame('Frame', nil, UIParent)
+item_parent:SetHeight(2 * 39)
+local inventory = item_listing_ui.new(item_parent, function() end, function() return false end)
+item_listing_ui.populate(inventory, {
+    {name='A', texture='tex', quality=1, aux_quantity=1, item_id=1, itemstring='item:1'},
+    {name='B', texture='tex', quality=2, aux_quantity=1, item_id=2, itemstring='item:2'},
+})
+local function direct_textures(row)
+    local n = 0
+    for _, child in ipairs(row.__children) do
+        if child.__otype == 'Texture' then n = n + 1 end
+    end
+    return n
+end
+assert(getn(inventory.rows) == 2, 'item listing did not create two visible rows')
+assert(direct_textures(inventory.rows[1]) == 1, 'item row has an extra background band')
+assert(direct_textures(inventory.rows[2]) == 1, 'even item row has a zebra stripe')
+assert(inventory.rows[1].highlight.__texture ~= [[Interface\HelpFrame\HelpFrameButton-Highlight]],
+    'item highlight still uses the two-tone textured highlight')
+print('\n=== 11d. Post selection cleanup ===')
+local post_core_test = require 'EasyAH.tabs.post'
+local post_test_env = getfenv(post_core_test.stop_all)
+local old_selected_item = post_test_env.selected_item
+post_test_env.selected_item = nil
+assert(post_test_env.get_bid_selection() == nil and post_test_env.get_buyout_selection() == nil,
+    'cleared item must not break lot selection lookups')
+post_test_env.set_bid_selection({})
+post_test_env.set_buyout_selection({})
+post_test_env.selected_item = {key='__test__'}
+local bid_record = {historical_value=true}
+post_test_env.set_bid_selection(bid_record)
+assert(post_test_env.get_bid_selection() == bid_record, 'bid selection was not stored')
+post_test_env.set_bid_selection()
+post_test_env.set_buyout_selection({})
+post_test_env.selected_item = nil
+local old_bid_height = post_test_env.frame.bid_listing:GetHeight()
+local old_buyout_height = post_test_env.frame.buyout_listing:GetHeight()
+post_test_env.frame.bid_listing:SetHeight(120)
+post_test_env.frame.buyout_listing:SetHeight(120)
+local function lot_rows()
+    return {{cols={{value='1'},{value='a'},{value='1'},{value='1g'},{value='100%'}}, record={}}}
+end
+post_test_env.bid_listing:SetData(lot_rows())
+post_test_env.bid_listing:Update()
+post_test_env.buyout_listing:SetData(lot_rows())
+post_test_env.buyout_listing:Update()
+post_test_env.bid_listing:SetData({})
+post_test_env.buyout_listing:SetData({})
+post_test_env.frame.bid_listing:SetHeight(old_bid_height)
+post_test_env.frame.buyout_listing:SetHeight(old_buyout_height)
+post_test_env.selected_item = old_selected_item
+print('\n=== 12. Embedded AuctionFrame ===')
+H.ah_closed = false
+H.ah_show()
+assert(EasyAH.frame:GetParent() == AuctionFrame and EasyAH.frame:IsVisible(), H.errors[1])
+assert(AuctionFrame.numTabs == 4 and AuctionFrame.selectedTab == 4 and not AuctionFrameBrowse:IsShown())
+assert(EasyAH.get_tab().name == 'Search' and H.tab_showing)
+local search_env = getfenv(require('EasyAH.tabs.search').set_filter)
+assert(search_env.frame and search_env.frame:IsShown(), 'search tab frame missing')
+assert(#search_env.tables == 5, 'search tables were not fully created')
+assert(search_env.favorite_searches_listing and search_env.recent_searches_listing,
+    'saved search lists were not created')
+assert(search_env.current_search() and search_env.current_search().table, 'current search table missing')
+assert(search_env.start_button:IsShown() and not search_env.stop_button:IsShown()
+    and not search_env.resume_button:IsShown(), 'search action buttons overlap or Resume is visible')
+local auctions_env = getfenv(require('EasyAH.tabs.auctions').scan_auctions)
+local bids_env = getfenv(require('EasyAH.tabs.bids').scan_bids)
+assert(auctions_env.frame and auctions_env.listing.ROW_HEIGHT > 0, 'auctions table was not created safely')
+assert(bids_env.frame and bids_env.listing.ROW_HEIGHT > 0, 'bids table was not created safely')
+local stopped = false
+scan.start{type='list', queries={{blizzard_query={}}}, on_abort=function() stopped = true end}
+H.run_script(AuctionFrameTab1, 'OnClick')
+assert(stopped and not H.ah_closed and not H.tab_showing)
+H.run_script(AuctionFrameTab4, 'OnClick')
+EasyAH.set_tab(2)
+assert(EasyAH.get_tab().name == 'Post' and EasyAH.frame:GetHeight() == 375)
+local post_env = getfenv(require('EasyAH.tabs.post').stop_all)
+assert(post_env.frame and post_env.frame:IsShown(), 'post frame not shown')
+assert(post_env.bid_listing and post_env.buyout_listing, 'post listings were not created')
+assert(not search_env.frame:IsShown(), 'search frame stayed visible after switching to Post')
+EasyAH.set_tab(1)
+assert(search_env.frame:IsShown() and not post_env.frame:IsShown(),
+    'switching back to Search left Post visible')
+EasyAH.set_tab(2)
+for i, page in ipairs({AuctionFrameBrowse, AuctionFrameBid, AuctionFrameAuctions}) do
+    H.run_script(_G['AuctionFrameTab' .. i], 'OnClick')
+    assert(page:IsVisible() and AuctionFrameMoneyFrame:IsVisible() and not EasyAH.frame:IsShown())
+    assert(not EasyAH.get_tab() and H.tab_showing == (i == 3) and not H.ah_closed)
+    H.run_script(AuctionFrameTab4, 'OnClick')
+    assert(not page:IsVisible() and EasyAH.frame:IsVisible() and EasyAH.get_tab().name == 'Post')
+end
+H.ah_close()
+assert(H.ah_closed and not EasyAH.get_tab() and not EasyAH.frame:IsShown() and not H.tab_showing)
+H.ah_show()
+assert(AuctionFrame.numTabs == 4 and EasyAH.get_tab().name == 'Search')
+for _, msg in ipairs(H.chat) do
+    assert(not msg:find('Tab open error', 1, true) and not msg:find('Tab close error', 1, true), msg)
+end
+H.ah_close()
+assert(#H.errors == 0, H.errors[1])
 print('\n=== ALL TESTS PASSED SUCCESSFULLY! ===\n')

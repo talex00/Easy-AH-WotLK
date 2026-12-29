@@ -13,6 +13,7 @@ M.auction_records = auction_records
 
 function tab.OPEN()
     frame:Show()
+    listing:UpdateLayout()
     scan_auctions()
 end
 
@@ -27,7 +28,7 @@ end
 function M.scan_auctions()
 
     status_bar:update_status(0, 0)
-    status_bar:set_text('Scanning auctions...')
+    status_bar:set_text('Loading auctions...')
 
     T.wipe(auction_records)
     update_listing()
@@ -36,14 +37,14 @@ function M.scan_auctions()
         queries = {{blizzard_query = T.acquire()}},
         on_page_loaded = function(page, total_pages)
             status_bar:update_status(page / total_pages, 0)
-            status_bar:set_text(format('Scanning (Page %d / %d)', page, total_pages))
+            status_bar:set_text(format('Page %d/%d', page, total_pages))
         end,
         on_auction = function(auction_record)
             tinsert(auction_records, auction_record)
         end,
         on_complete = function()
             status_bar:update_status(1, 1)
-            status_bar:set_text('Scan complete')
+            status_bar:set_text(format('Auctions: %d', getn(auction_records)))
             update_listing()
             if cancel_undercut_button then cancel_undercut_button:Disable() end
         end,
@@ -75,13 +76,13 @@ function M.check_undercuts()
     end
 
     if getn(targets) == 0 then
-        status_bar:set_text('No active buyouts to check')
+        status_bar:set_text('No active buyouts')
         return
     end
 
     checking_undercuts = true
     status_bar:update_status(0, 0)
-    status_bar:set_text(format('Checking undercuts (0 / %d)...', getn(targets)))
+    status_bar:set_text(format('Checking prices: 0/%d', getn(targets)))
 
     local queries = {}
     for _, t in ipairs(targets) do
@@ -100,7 +101,7 @@ function M.check_undercuts()
         on_start_query = function()
             current_q = current_q + 1
             status_bar:update_status(current_q / getn(targets), 0)
-            status_bar:set_text(format('Checking undercuts (%d / %d)...', current_q, getn(targets)))
+            status_bar:set_text(format('Checking prices: %d/%d', current_q, getn(targets)))
         end,
         on_auction = function(ar)
             if not info.is_player(ar.owner) and ar.unit_buyout_price > 0 then
@@ -125,7 +126,7 @@ function M.check_undercuts()
                 end
             end
             status_bar:update_status(1, 1)
-            status_bar:set_text(format('Undercut check done: %d undercut', undercut_count))
+            status_bar:set_text(format('Undercut: %d', undercut_count))
             update_listing()
             if cancel_undercut_button then
                 if undercut_count > 0 then cancel_undercut_button:Enable() else cancel_undercut_button:Disable() end
@@ -151,7 +152,7 @@ function M.cancel_undercuts()
     end
 
     if getn(to_cancel) == 0 then
-        status_bar:set_text('No undercut auctions to cancel')
+        status_bar:set_text('No undercut auctions')
         return
     end
 
@@ -164,13 +165,13 @@ function M.cancel_undercuts()
         if idx > total then
             cancelling_undercuts = false
             status_bar:update_status(1, 1)
-            status_bar:set_text(format('Cancelled %d undercut auctions', total))
+            status_bar:set_text(format('Processed: %d', total))
             scan_auctions()
             return
         end
         local record = to_cancel[idx]
         status_bar:update_status((idx - 1) / total, 0)
-        status_bar:set_text(format('Cancelling %d / %d (%s)...', idx, total, record.name or 'Item'))
+        status_bar:set_text(format('Cancelling %d/%d: %s', idx, total, record.name or 'Item'))
         scan_util.find(record, status_bar,
             function()
                 idx = idx + 1

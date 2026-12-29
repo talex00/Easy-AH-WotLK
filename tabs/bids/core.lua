@@ -12,6 +12,7 @@ auction_records = {}
 
 function tab.OPEN()
     frame:Show()
+    listing:UpdateLayout()
     scan_bids()
 end
 
@@ -26,7 +27,7 @@ end
 function M.scan_bids()
 
     status_bar:update_status(0, 0)
-    status_bar:set_text('Scanning auctions...')
+    status_bar:set_text('Loading bids...')
 
     T.wipe(auction_records)
     update_listing()
@@ -35,14 +36,14 @@ function M.scan_bids()
         queries = T.list(T.map('blizzard_query', T.acquire())),
         on_page_loaded = function(page, total_pages)
             status_bar:update_status(page / total_pages, 0)
-            status_bar:set_text(format('Scanning (Page %d / %d)', page, total_pages))
+            status_bar:set_text(format('Page %d/%d', page, total_pages))
         end,
         on_auction = function(auction_record)
             tinsert(auction_records, auction_record)
         end,
         on_complete = function()
             status_bar:update_status(1, 1)
-            status_bar:set_text('Scan complete')
+            status_bar:set_text(format('Bids: %d', getn(auction_records)))
             update_listing()
         end,
         on_abort = function()

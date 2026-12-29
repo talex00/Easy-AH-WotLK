@@ -42,9 +42,9 @@ function EasyAH.handle.LOAD2()
 end
 
 function read_settings(item_key)
-	item_key = item_key or selected_item.key
+	item_key = item_key or (selected_item and selected_item.key)
 	local settings
-    if data[item_key] then
+    if item_key and data and data[item_key] then
         local ok, value = pcall(persistence.read, settings_schema, data[item_key])
         if ok then settings = value end
     end
@@ -56,23 +56,24 @@ function read_settings(item_key)
     return settings
 end
 function write_settings(settings, item_key)
-	item_key = item_key or selected_item.key
+	item_key = item_key or (selected_item and selected_item.key)
+	if not item_key or not data then return end
 	data[item_key] = persistence.write(settings_schema, settings)
 end
 
 do
 	local bid_selections, buyout_selections = {}, {}
 	function get_bid_selection()
-		return bid_selections[selected_item.key]
+		return selected_item and bid_selections[selected_item.key]
 	end
 	function set_bid_selection(record)
-		bid_selections[selected_item.key] = record
+		if selected_item then bid_selections[selected_item.key] = record end
 	end
 	function get_buyout_selection()
-		return buyout_selections[selected_item.key]
+		return selected_item and buyout_selections[selected_item.key]
 	end
 	function set_buyout_selection(record)
-		buyout_selections[selected_item.key] = record
+		if selected_item then buyout_selections[selected_item.key] = record end
 	end
 end
 
@@ -84,19 +85,16 @@ function refresh_button_click()
 end
 
 function tab.OPEN()
-    EasyAH.frame:SetHeight(600)
-    fit_post_window()
     frame:Show()
     update_inventory_records()
     refresh = true
 end
 
 function tab.CLOSE()
+    if frame then frame:Hide() end
     stop_all()
     selected_item = nil
-    frame:Hide()
-    EasyAH.frame:SetHeight(447)
-    EasyAH.frame:SetScale(EasyAH.account_data.scale or 1)
+    if bid_listing and buyout_listing then update_auction_listings() end
 end
 
 function tab.USE_ITEM(item_info)
@@ -462,7 +460,8 @@ function update_item_configuration()
         item.texture:SetTexture(nil)
         item.count:SetText()
         item.name:SetTextColor(EasyAH.color.label.enabled())
-        item.name:SetText('No item selected')
+        item.name:SetText('Select an item')
+        similar_items_button:Hide()
 
         unit_start_price_input:Hide()
         unit_buyout_price_input:Hide()
@@ -510,12 +509,12 @@ function update_item_configuration()
             if q then
                 local net = q.buyout_net or q.bid_net
                 local buy_str = q.buyout > 0 and money.to_string(q.buyout, nil, true) or 'none'
-                local src_str = q.low_profit and EasyAH.color.red('Warning: below vendor floor') or ('Source: ' .. q.source)
+                local src_str = q.low_profit and EasyAH.color.red('Below vendor floor') or q.source
                 if count > 1 then
                     local total_str = q.buyout > 0 and money.to_string(q.buyout * count, nil, true) or 'none'
-                    profit:SetText(format('Stack: %s (Total: %s)\nNet: %s  [%s]', buy_str, total_str, money.to_string(net * count, nil, true), src_str))
+                    profit:SetText(format('Buyout: %s   Total: %s\nNet: %s   %s', buy_str, total_str, money.to_string(net * count, nil, true), src_str))
                 else
-                    profit:SetText(format('Stack Buy: %s  |  Net: %s\n%s', buy_str, money.to_string(net, nil, true), src_str))
+                    profit:SetText(format('Buyout: %s   Net: %s\n%s', buy_str, money.to_string(net, nil, true), src_str))
                 end
             else profit:SetText(post.reason_text(reason)) end
             if similar_items_button then
@@ -844,7 +843,6 @@ function record_auction(key, aux_quantity, unit_blizzard_bid, unit_buyout_price,
 end
 
 function on_update()
-    fit_post_window()
     if refresh then
         refresh = false
         price_update()

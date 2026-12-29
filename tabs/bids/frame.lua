@@ -16,7 +16,7 @@ frame.listing:SetPoint('TOP', frame, 'TOP', 0, -8)
 frame.listing:SetPoint('BOTTOMLEFT', EasyAH.frame.content, 'BOTTOMLEFT', 0, 0)
 frame.listing:SetPoint('BOTTOMRIGHT', EasyAH.frame.content, 'BOTTOMRIGHT', 0, 0)
 
-listing = auction_listing.new(frame.listing, 20, auction_listing.bids_columns)
+listing = auction_listing.new(frame.listing, 16, auction_listing.bids_columns)
 listing:SetSort(1, 2, 3, 4, 5, 6, 7, 8)
 listing:Reset()
 listing:SetHandler('OnClick', function(row, button)
@@ -45,7 +45,7 @@ end)
 
 do
 	status_bar = gui.status_bar(frame)
-    status_bar:SetWidth(265)
+    status_bar:SetWidth(390)
     status_bar:SetHeight(25)
     status_bar:SetPoint('TOPLEFT', EasyAH.frame.content, 'BOTTOMLEFT', 8, -6)
     status_bar:update_status(1, 0)
@@ -53,7 +53,7 @@ do
 end
 do
     local btn = gui.button(frame)
-    btn:SetPoint('TOPLEFT', status_bar, 'TOPRIGHT', 5, 0)
+    btn:SetPoint('TOPRIGHT', EasyAH.frame.content, 'BOTTOMRIGHT', -178, -6)
     btn:SetText('Bid')
     btn:Disable()
     bid_button = btn

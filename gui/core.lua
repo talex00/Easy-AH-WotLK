@@ -4,12 +4,12 @@ local T = require 'T'
 local EasyAH = require 'EasyAH'
 local theme = require 'EasyAH.gui.theme'
 
-M.font = [[Fonts\ARIALN.TTF]]
+M.font = theme.face
 
 M.font_size = EasyAH.immutable-{
-	small = 13,
-	medium = 15,
-	large = 18,
+	small = 11,
+	medium = 12,
+	large = 14,
 }
 
 --function EasyAH.handle.LOAD()
@@ -122,15 +122,15 @@ function M.set_frame_style(frame, backdrop_color, border_color, left, right, top
 end
 
 function M.set_window_style(frame, left, right, top, bottom)
-    theme.style(frame, 'window', function() set_frame_style(frame, EasyAH.color.window.background, EasyAH.color.window.border, left, right, top, bottom) end)
+    theme.style(frame, 'window')
 end
 
 function M.set_panel_style(frame, left, right, top, bottom)
-    theme.style(frame, 'panel', function() set_frame_style(frame, EasyAH.color.panel.background, EasyAH.color.panel.border, left, right, top, bottom) end)
+    theme.style(frame, 'panel')
 end
 
 function M.set_content_style(frame, left, right, top, bottom)
-    theme.style(frame, 'content', function() set_frame_style(frame, EasyAH.color.content.background, EasyAH.color.content.border, left, right, top, bottom) end)
+    theme.style(frame, 'content')
 end
 
 function M.panel(parent)
@@ -139,18 +139,63 @@ function M.panel(parent)
     return panel
 end
 
+-- Blizzard_AuctionUI is load-on-demand. Use the same art as its sort
+-- buttons without depending on AuctionSortButtonTemplate at addon load.
+function M.column_header(cell)
+    local function strip(u1, u2)
+        local tex = cell:CreateTexture(nil, 'BACKGROUND')
+        tex:SetTexture([[Interface\FriendsFrame\WhoFrame-ColumnTabs]])
+        tex:SetTexCoord(u1, u2, 0, .59375)
+        return tex
+    end
+    local left = strip(0, .078125)
+    left:SetPoint('TOPLEFT')
+    left:SetPoint('BOTTOMLEFT')
+    left:SetWidth(5)
+    local right = strip(.90625, .96875)
+    right:SetPoint('TOPRIGHT')
+    right:SetPoint('BOTTOMRIGHT')
+    right:SetWidth(4)
+    local middle = strip(.078125, .90625)
+    middle:SetPoint('TOPLEFT', 5, 0)
+    middle:SetPoint('BOTTOMRIGHT', -4, 0)
+    local text = cell:CreateFontString(nil, 'OVERLAY')
+    theme.font(text, font_size.small)
+    text:SetJustifyH('CENTER')
+    text:SetAllPoints()
+    return text
+end
+
+function M.row_highlight(row, index)
+    -- A single flat tint for every row: no alternating stripes and no
+    -- two-tone textured highlight.
+    local highlight = row:CreateTexture(nil, 'BORDER')
+    highlight:SetAllPoints()
+    highlight:SetTexture(1, .9, 0, .4)
+    highlight:Hide()
+    return highlight
+end
+
+-- Keep the template's native knob and arrow buttons inside the reserved
+-- 15-pixel gutter. In 3.3.5a the arrows are anchored outside the slider.
+function M.list_scrollbar(scroll, parent, top)
+    local bar = _G[scroll:GetName() .. 'ScrollBar']
+    bar:ClearAllPoints()
+    bar:SetPoint('TOPRIGHT', parent, -1, -top - 16)
+    bar:SetPoint('BOTTOMRIGHT', parent, -1, 16)
+    bar:SetWidth(13)
+    bar:GetThumbTexture():SetWidth(15)
+    set_size(_G[bar:GetName() .. 'ScrollUpButton'], 15)
+    set_size(_G[bar:GetName() .. 'ScrollDownButton'], 15)
+    return bar
+end
+
 function M.checkbutton(parent, text_height)
     local button = button(parent, text_height)
     button.state = false
-    button:SetBackdropColor(EasyAH.color.state.disabled())
     function button:SetChecked(state)
-        if state then
-            self:SetBackdropColor(EasyAH.color.state.enabled())
-            self.state = true
-        else
-            self:SetBackdropColor(EasyAH.color.state.disabled())
-            self.state = false
-        end
+        self.state = not not state
+        if state then self:LockHighlight() else self:UnlockHighlight() end
     end
     function button:GetChecked()
         return self.state
@@ -159,37 +204,9 @@ function M.checkbutton(parent, text_height)
 end
 
 function M.button(parent, text_height)
-    text_height = text_height or font_size.large
-    local button = CreateFrame('Button', nil, parent)
+    local button = CreateFrame('Button', unique_name(), parent, 'UIPanelButtonTemplate')
     set_size(button, 80, 24)
-    set_content_style(button)
-    local highlight = button:CreateTexture(nil, 'HIGHLIGHT')
-    highlight:SetAllPoints()
-    highlight:SetTexture(1, 1, 1, .2)
-    button.highlight = highlight
-    do
-        local label = button:CreateFontString()
-        theme.font(label, text_height, true)
-        label:SetAllPoints(button)
-        label:SetJustifyH('CENTER')
-        label:SetJustifyV('MIDDLE')
-        label:SetTextColor(EasyAH.color.text.enabled())
-        button:SetFontString(label)
-    end
-    button.default_Enable = button.Enable
-    function button:Enable()
-	    if self:IsEnabled() == 1 then return end
-        self:GetFontString():SetTextColor(EasyAH.color.text.enabled())
-        return self:default_Enable()
-    end
-    button.default_Disable = button.Disable
-    function button:Disable()
-	    if self:IsEnabled() == 0 then return end
-        self:GetFontString():SetTextColor(EasyAH.color.text.disabled())
-        return self:default_Disable()
-    end
-
-    theme.button(button)
+    theme.button(button, text_height or font_size.medium)
     return button
 end
 
@@ -288,7 +305,7 @@ end
 function M.editbox(parent)
     local editbox = CreateFrame('EditBox', nil, parent)
     editbox:SetAutoFocus(false)
-    editbox:SetTextInsets(1.5, 1.5, 3, 3)
+    editbox:SetTextInsets(4, 4, 2, 2)
     editbox:SetMaxLetters(0) -- 0 = unlimited (nil is rejected by 3.3.5a)
     editbox:SetHeight(24)
     editbox:SetTextColor(0, 0, 0, 0)
@@ -355,8 +372,8 @@ function M.editbox(parent)
 	    self.overlay:SetFont(font, size)
     end
     local overlay = label(editbox)
-    overlay:SetPoint('LEFT', 1.5, 0)
-    overlay:SetPoint('RIGHT', -1.5, 0)
+    overlay:SetPoint('LEFT', 4, 0)
+    overlay:SetPoint('RIGHT', -4, 0)
     overlay:SetTextColor(EasyAH.color.text.enabled())
     editbox.overlay = overlay
     editbox:SetAlignment('LEFT')
@@ -365,13 +382,6 @@ function M.editbox(parent)
 end
 
 do
-	local function update_bar(self)
-		if self:GetValue() < 1 then
-			self:SetAlpha(1 - (sin(GetTime() * 180) + 1) / 4)
-		else
-			self:SetAlpha(1)
-		end
-	end
 	function M.status_bar(parent)
 	    local self = CreateFrame('Frame', nil, parent)
 	    local level = parent:GetFrameLevel()
@@ -381,10 +391,9 @@ do
 	        status_bar:SetOrientation('HORIZONTAL')
 	        status_bar:SetMinMaxValues(0, 1)
 	        status_bar:SetAllPoints()
-	        status_bar:SetStatusBarTexture([[Interface\Buttons\WHITE8X8]])
-	        status_bar:SetStatusBarColor(.42, .42, .42, .7)
+	        status_bar:SetStatusBarTexture([[Interface\TargetingFrame\UI-StatusBar]])
+	        status_bar:SetStatusBarColor(.5, .35, .15, .75)
 	        status_bar:SetFrameLevel(level + 2)
-	        status_bar:SetScript('OnUpdate', update_bar)
 	        self.secondary_status_bar = status_bar
 	    end
 	    do
@@ -392,10 +401,9 @@ do
 	        status_bar:SetOrientation('HORIZONTAL')
 	        status_bar:SetMinMaxValues(0, 1)
 	        status_bar:SetAllPoints()
-	        status_bar:SetStatusBarTexture([[Interface\Buttons\WHITE8X8]])
-	        status_bar:SetStatusBarColor(.19, .22, .33, .9)
+	        status_bar:SetStatusBarTexture([[Interface\TargetingFrame\UI-StatusBar]])
+	        status_bar:SetStatusBarColor(.15, .32, .48, .85)
 	        status_bar:SetFrameLevel(level + 3)
-	        status_bar:SetScript('OnUpdate', update_bar)
 	        self.primary_status_bar = status_bar
 	    end
 	    do
@@ -437,7 +445,7 @@ function M.item(parent)
     item.name:SetPoint('LEFT', btn, 'RIGHT', 10, 0)
     item.name:SetPoint('RIGHT', item, 'RIGHT', -10, .5)
     item.count = _G[btn:GetName() .. 'Count']
-    item.count:SetTextHeight(17)
+    item.count:SetTextHeight(14)
     return item
 end
 
@@ -451,12 +459,8 @@ function M.horizontal_line(parent, y_offset, inverted_color)
     local texture = parent:CreateTexture()
     texture:SetPoint('TOPLEFT', parent, 'TOPLEFT', 2, y_offset)
     texture:SetPoint('TOPRIGHT', parent, 'TOPRIGHT', -2, y_offset)
-    texture:SetHeight(2)
-    if inverted_color then
-        texture:SetTexture(EasyAH.color.panel.background())
-    else
-        texture:SetTexture(EasyAH.color.content.background())
-    end
+    texture:SetHeight(1)
+    texture:SetTexture(EasyAH.color.panel.border())
     return texture
 end
 
@@ -464,12 +468,8 @@ function M.vertical_line(parent, x_offset, top_offset, bottom_offset, inverted_c
     local texture = parent:CreateTexture()
     texture:SetPoint('TOPLEFT', parent, 'TOPLEFT', x_offset, top_offset or -2)
     texture:SetPoint('BOTTOMLEFT', parent, 'BOTTOMLEFT', x_offset, bottom_offset or 2)
-    texture:SetWidth(2)
-    if inverted_color then
-        texture:SetTexture(EasyAH.color.panel.background())
-    else
-        texture:SetTexture(EasyAH.color.content.background())
-    end
+    texture:SetWidth(1)
+    texture:SetTexture(EasyAH.color.panel.border())
     return texture
 end
 
@@ -491,8 +491,7 @@ function M.dropdown(parent)
     text:ClearAllPoints()
     text:SetPoint('RIGHT', button, 'LEFT', -2, 0)
     text:SetPoint('LEFT', 8, 0)
-    text:SetFont(font, font_size.medium)
-    text:SetShadowColor(0, 0, 0, 0)
+    theme.font(text, font_size.medium)
 
     return dropdown
 end
@@ -505,13 +504,12 @@ function M.slider(parent)
     slider:SetHitRectInsets(0, 0, -12, -12)
     slider:SetValue(0)
 
-    set_panel_style(slider)
+    slider:SetBackdrop({bgFile=[[Interface\Buttons\WHITE8X8]]})
+    slider:SetBackdropColor(EasyAH.color.panel.border())
     local thumb_texture = slider:CreateTexture(nil, 'ARTWORK')
     thumb_texture:SetPoint('CENTER', 0, 0)
-    thumb_texture:SetTexture(EasyAH.color.content.background())
-    thumb_texture:SetHeight(18)
-    thumb_texture:SetWidth(8)
-    set_size(thumb_texture, 8, 18)
+    thumb_texture:SetTexture([[Interface\Buttons\UI-SliderBar-Button-Horizontal]])
+    set_size(thumb_texture, 22, 22)
     slider:SetThumbTexture(thumb_texture)
 
     local label = slider:CreateFontString(nil, 'OVERLAY')
@@ -538,15 +536,7 @@ end
 
 function M.checkbox(parent)
     local checkbox = CreateFrame('CheckButton', nil, parent, 'UICheckButtonTemplate')
-    checkbox:SetWidth(16)
-    checkbox:SetHeight(16)
-	set_content_style(checkbox)
-    checkbox:SetNormalTexture('')
-    checkbox:SetPushedTexture('')
-    checkbox:GetHighlightTexture():SetAllPoints()
-    checkbox:GetHighlightTexture():SetTexture(1, 1, 1, .2)
-    checkbox:GetCheckedTexture():SetTexCoord(.12, .88, .12, .88)
-    checkbox:GetHighlightTexture('BLEND')
+    set_size(checkbox, 20)
     return checkbox
 end
 

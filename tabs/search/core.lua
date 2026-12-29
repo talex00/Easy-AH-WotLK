@@ -6,7 +6,7 @@ local info = require 'EasyAH.util.info'
 local tab = EasyAH.tab 'Search'
 
 StaticPopupDialogs.EASYAH_SEARCH_TABLE_FULL = {
-    text = 'Table full!\nFurther results from this search will still be processed but no longer displayed in the table.',
+    text = 'Showing the first 2,000 results. The scan will continue.',
     button1 = 'Ok',
     showAlert = 1,
     timeout = 0,
@@ -21,12 +21,17 @@ end
 
 function tab.OPEN()
     frame:Show()
+    -- Geometry is resolved only after the embedded canvas is visible.
+    for _, table in ipairs(tables or {}) do table:UpdateLayout() end
     update_search_listings()
 end
 
 function tab.CLOSE()
-    current_search().table:SetSelectedRecord()
+    -- Always hide first; a missing/partially built search table must not stop
+    -- the tab switch from completing.
     frame:Hide()
+    local search = current_search()
+    if search and search.table then search.table:SetSelectedRecord() end
 end
 
 function tab.CLICK_LINK(item_info)
@@ -51,6 +56,7 @@ function set_subtab(tab)
     if tab == RESULTS then
         frame.results:Show()
         search_results_button:LockHighlight()
+        for _, table in ipairs(tables or {}) do table:UpdateLayout() end
     elseif tab == SAVED then
         frame.saved:Show()
         saved_searches_button:LockHighlight()
@@ -81,4 +87,3 @@ function blizzard_page_index(str)
         return max(0, tonumber(str) - 1)
     end
 end
-

@@ -10,7 +10,16 @@ local gui = require 'EasyAH.gui'
 local listing = require 'EasyAH.gui.listing'
 local auction_listing = require 'EasyAH.gui.auction_listing'
 
-local FILTER_SPACING = 28.5
+local FILTER_SPACING = 28
+
+local function hint(button, text)
+    button:SetScript('OnEnter', function(self)
+        GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+        GameTooltip:SetText(text, 1, .82, 0, true)
+        GameTooltip:Show()
+    end)
+    button:SetScript('OnLeave', function() GameTooltip:Hide() end)
+end
 
 frame = CreateFrame('Frame', nil, EasyAH.frame)
 frame:SetAllPoints()
@@ -36,18 +45,18 @@ frame.saved.recent:SetWidth(364.5)
 frame.saved.recent:SetPoint('TOPRIGHT', 0, 0)
 frame.saved.recent:SetPoint('BOTTOMRIGHT', 0, 0)
 do
-    local btn = gui.button(frame, 25)
-    btn:SetPoint('TOPLEFT', 5, -8)
-    btn:SetWidth(30)
+    local btn = gui.button(frame, gui.font_size.medium)
+    btn:SetPoint('TOPLEFT', 8, -8)
+    btn:SetWidth(26)
     btn:SetHeight(25)
     btn:SetText('<')
     btn:SetScript('OnClick', previous_search)
     previous_button = btn
 end
 do
-    local btn = gui.button(frame, 25)
+    local btn = gui.button(frame, gui.font_size.medium)
     btn:SetPoint('LEFT', previous_button, 'RIGHT', 4, 0)
-    btn:SetWidth(30)
+    btn:SetWidth(26)
     btn:SetHeight(25)
     btn:SetText('>')
     btn:SetScript('OnClick', next_search)
@@ -60,7 +69,7 @@ end
 do
     local btn = gui.button(frame)
     btn:SetHeight(25)
-    btn:SetPoint('TOPRIGHT', -5, -8)
+    btn:SetPoint('TOPRIGHT', -8, -8)
     btn:SetText('Search')
     btn:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     btn:SetScript('OnClick', function(self, button)
@@ -74,7 +83,7 @@ end
 do
     local btn = gui.button(frame)
     btn:SetHeight(25)
-    btn:SetPoint('TOPRIGHT', -5, -8)
+    btn:SetPoint('TOPRIGHT', -8, -8)
     btn:SetText('Pause')
     btn:SetScript('OnClick', function()
         scan.abort(search_scan_id)
@@ -83,21 +92,20 @@ do
 end
 do
     local btn = gui.button(frame)
-    btn:SetHeight(25)
-    btn:SetWidth(65)
-    btn:SetPoint('RIGHT', start_button, 'LEFT', -4, 0)
+    btn:SetHeight(24)
+    btn:SetWidth(80)
+    btn:SetPoint('BOTTOMRIGHT', EasyAH.frame.content, 'TOPRIGHT', -4, 8)
     btn:SetText('GetAll')
     btn:SetScript('OnClick', function()
         start_getall_scan()
     end)
     btn:SetScript('OnEnter', function(self)
         GameTooltip:SetOwner(self, 'ANCHOR_BOTTOMRIGHT')
-        GameTooltip:SetText('GetAll Full Market Scan', 1, 1, 1)
-        GameTooltip:AddLine('Requests a complete snapshot of all auctions in the AH from the server in one batch.', .8, .8, .8, true)
-        GameTooltip:AddLine('Server cooldown: ~15 minutes.', 1, .8, 0)
+        GameTooltip:SetText('Full auction scan', 1, .82, 0)
+        GameTooltip:AddLine('One request every 15 minutes.', 1, 1, 1)
         local available, reason = scan.can_get_all()
         if available then
-            GameTooltip:AddLine('Status: Ready', 0, 1, 0)
+            GameTooltip:AddLine('Ready', 0, 1, 0)
         else
             GameTooltip:AddLine(reason, 1, 0, 0)
         end
@@ -109,8 +117,7 @@ end
 do
     local btn = gui.button(frame)
     btn:SetHeight(25)
-    btn:SetPoint('RIGHT', getall_button, 'LEFT', -4, 0)
-    btn:SetBackdropColor(EasyAH.color.state.enabled())
+    btn:SetPoint('RIGHT', start_button, 'LEFT', -4, 0)
     btn:SetText('Resume')
     btn:SetScript('OnClick', function()
         execute(true)
@@ -143,42 +150,39 @@ do
     gui.horizontal_line(frame, -40)
 end
 do
-    local btn = gui.button(frame, gui.font_size.large)
-    btn:SetPoint('BOTTOMLEFT', EasyAH.frame.content, 'TOPLEFT', 10, 8)
-    btn:SetWidth(243)
-    btn:SetHeight(22)
-    btn:SetText('Search Results')
+    local btn = gui.button(frame)
+    btn:SetPoint('BOTTOMLEFT', EasyAH.frame.content, 'TOPLEFT', 4, 8)
+    btn:SetWidth(94)
+    btn:SetText('Results')
     btn:SetScript('OnClick', function() set_subtab(RESULTS) end)
     search_results_button = btn
 end
 do
-    local btn = gui.button(frame, gui.font_size.large)
+    local btn = gui.button(frame)
     btn:SetPoint('TOPLEFT', search_results_button, 'TOPRIGHT', 5, 0)
-    btn:SetWidth(243)
-    btn:SetHeight(22)
-    btn:SetText('Saved Searches')
+    btn:SetWidth(94)
+    btn:SetText('Saved')
     btn:SetScript('OnClick', function() set_subtab(SAVED) end)
     saved_searches_button = btn
 end
 do
-    local btn = gui.button(frame, gui.font_size.large)
+    local btn = gui.button(frame)
     btn:SetPoint('TOPLEFT', saved_searches_button, 'TOPRIGHT', 5, 0)
-    btn:SetWidth(243)
-    btn:SetHeight(22)
-    btn:SetText('Filter Builder')
+    btn:SetWidth(94)
+    btn:SetText('Filters')
     btn:SetScript('OnClick', function() set_subtab(FILTER) end)
     new_filter_button = btn
 end
 do
     local frame = CreateFrame('Frame', nil, frame)
-    frame:SetWidth(265)
+    frame:SetWidth(390)
     frame:SetHeight(25)
     frame:SetPoint('TOPLEFT', EasyAH.frame.content, 'BOTTOMLEFT', 8, -6)
     status_bar_frame = frame
 end
 do
     local btn = gui.button(frame.results)
-    btn:SetPoint('TOPLEFT', status_bar_frame, 'TOPRIGHT', 5, 0)
+    btn:SetPoint('TOPRIGHT', EasyAH.frame.content, 'BOTTOMRIGHT', -178, -6)
     btn:SetText('Bid')
     btn:Disable()
     bid_button = btn
@@ -201,33 +205,23 @@ do
 end
 do
     local btn = gui.button(frame.saved)
-    btn:SetPoint('TOPLEFT', status_bar_frame, 'TOPRIGHT', 5, 0)
+    btn:SetPoint('TOPRIGHT', EasyAH.frame.content, 'BOTTOMRIGHT', -8, -6)
     btn:SetText('Favorite')
     btn:SetScript('OnClick', function()
         add_favorite(search_box:GetText())
     end)
 end
--- Filter Builder actions are grouped in two clusters, separated by a gap:
---   Replace (left cluster) sets the main search box to exactly this one filter.
---   Multi-filter (right cluster) accumulates several filters, run via the
---   always-visible Search button at the top of the window.
 do
-    local lbl = gui.label(frame.filter, gui.font_size.small)
-    lbl:SetPoint('BOTTOMLEFT', status_bar_frame, 'TOPRIGHT', 5, 16)
-    lbl:SetText(EasyAH.color.text.disabled('Replace'))
-
     local btn2 = gui.button(frame.filter)
-    btn2:SetPoint('TOPLEFT', status_bar_frame, 'TOPRIGHT', 5, 0)
-    btn2:SetText('Export')
+    btn2:SetPoint('TOPRIGHT', EasyAH.frame.content, 'BOTTOMRIGHT', -178, -6)
+    btn2:SetText('Replace')
+    hint(btn2, 'Replace the search text with this filter.')
     btn2:SetScript('OnClick', export_filter_string)
 
-    local lbl2 = gui.label(frame.filter, gui.font_size.small)
-    lbl2:SetPoint('BOTTOMLEFT', btn2, 'TOPRIGHT', 20, 16)
-    lbl2:SetText(EasyAH.color.text.disabled('Multi-filter'))
-
     local btn2b = gui.button(frame.filter)
-    btn2b:SetPoint('LEFT', btn2, 'RIGHT', 15, 0)
-    btn2b:SetText('Add')
+    btn2b:SetPoint('LEFT', btn2, 'RIGHT', 5, 0)
+    btn2b:SetText('Append')
+    hint(btn2b, 'Add this filter to the current search.')
     btn2b:SetScript('OnClick', function()
         add_filter(get_filter_builder_query())
         clear_form()
@@ -235,7 +229,8 @@ do
 
     local btn3 = gui.button(frame.filter)
     btn3:SetPoint('LEFT', btn2b, 'RIGHT', 5, 0)
-    btn3:SetText('Import')
+    btn3:SetText('Load')
+    hint(btn3, 'Edit the first filter from the search box.')
     btn3:SetScript('OnClick', import_filter_string)
 end
 do
@@ -297,7 +292,7 @@ do
     end
     local label = gui.label(editbox, gui.font_size.small)
     label:SetPoint('BOTTOMLEFT', editbox, 'TOPLEFT', -2, 1)
-    label:SetText('Level Range')
+    label:SetText('Level')
     min_level_input = editbox
 end
 do
@@ -337,9 +332,9 @@ do
 end
 do
     local btn = gui.button(frame.filter, gui.font_size.small)
-    btn:SetPoint('TOPLEFT', 420, -FILTER_SPACING)
-    btn:SetWidth(80)
-    btn:SetHeight(22)
+    btn:SetPoint('TOPLEFT', 410, -FILTER_SPACING)
+    btn:SetWidth(145)
+    btn:SetHeight(24)
     btn:SetText('Glyphs')
     btn:SetScript('OnClick', function()
         select_glyphs()
@@ -349,8 +344,8 @@ end
 do
     local btn = gui.button(frame.filter, gui.font_size.small)
     btn:SetPoint('TOPLEFT', glyph_button, 'TOPRIGHT', 10, 0)
-    btn:SetWidth(80)
-    btn:SetHeight(22)
+    btn:SetWidth(145)
+    btn:SetHeight(24)
     btn:SetText('Gems')
     btn:SetScript('OnClick', function()
         select_gems()
@@ -360,7 +355,7 @@ end
 do
     local editbox = gui.editbox(frame.filter)
     editbox:SetPoint('TOPLEFT', glyph_button, 'BOTTOMLEFT', 0, -FILTER_SPACING)
-    editbox:SetWidth(75)
+    editbox:SetWidth(145)
     editbox:SetAlignment('CENTER')
     editbox:SetNumeric(true)
     editbox.enter = function() editbox:ClearFocus() end
@@ -373,13 +368,13 @@ do
     end
     local label = gui.label(editbox, gui.font_size.small)
     label:SetPoint('BOTTOMLEFT', editbox, 'TOPLEFT', -2, 1)
-    label:SetText('Item Level (iLvl)')
+    label:SetText('Item level')
     min_ilvl_input = editbox
 end
 do
     local editbox = gui.editbox(frame.filter)
     editbox:SetPoint('TOPLEFT', min_ilvl_input, 'TOPRIGHT', 10, 0)
-    editbox:SetWidth(75)
+    editbox:SetWidth(145)
     editbox:SetAlignment('CENTER')
     editbox:SetNumeric(true)
     editbox.enter = function() editbox:ClearFocus() end
@@ -402,7 +397,7 @@ do
     dropdown:SetWidth(300)
     local label = gui.label(dropdown, gui.font_size.small)
     label:SetPoint('BOTTOMLEFT', dropdown, 'TOPLEFT', -2, -3)
-    label:SetText('Item Class')
+    label:SetText('Class')
     UIDropDownMenu_Initialize(dropdown, initialize_class_dropdown)
     dropdown:SetScript('OnShow', function(self)
         UIDropDownMenu_Initialize(self, initialize_class_dropdown)
@@ -415,7 +410,7 @@ do
     dropdown:SetWidth(300)
     local label = gui.label(dropdown, gui.font_size.small)
     label:SetPoint('BOTTOMLEFT', dropdown, 'TOPLEFT', -2, -3)
-    label:SetText('Item Subclass')
+    label:SetText('Subclass')
     UIDropDownMenu_Initialize(dropdown, initialize_subclass_dropdown)
     dropdown:SetScript('OnShow', function(self)
         UIDropDownMenu_Initialize(self, initialize_subclass_dropdown)
@@ -424,11 +419,11 @@ end
 do
     local dropdown = gui.dropdown(frame.filter)
     slot_dropdown = dropdown
-    dropdown:SetPoint('TOPLEFT', subclass_dropdown, 'BOTTOMLEFT', 0, 10 - FILTER_SPACING)
+    dropdown:SetPoint('TOPLEFT', min_ilvl_input, 'BOTTOMLEFT', 0, 5 - FILTER_SPACING)
     dropdown:SetWidth(300)
     local label = gui.label(dropdown, gui.font_size.small)
     label:SetPoint('BOTTOMLEFT', dropdown, 'TOPLEFT', -2, -3)
-    label:SetText('Item Slot')
+    label:SetText('Slot')
     UIDropDownMenu_Initialize(dropdown, initialize_slot_dropdown)
     dropdown:SetScript('OnShow', function(self)
         UIDropDownMenu_Initialize(self, initialize_slot_dropdown)
@@ -459,7 +454,7 @@ for _ = 1, 5 do
     status_bar:Hide()
     tinsert(status_bars, status_bar)
 
-    local table = auction_listing.new(frame.results, 16, auction_listing.search_columns)
+    local table = auction_listing.new(frame.results, 12, auction_listing.search_columns)
     table:SetHandler('OnClick', function(row, button)
 	    if IsAltKeyDown() then
 		    if current_search().table:GetSelection().record == row.record then
@@ -487,10 +482,10 @@ for _ = 1, 5 do
 end
 
 favorite_searches_listing = listing.new(frame.saved.favorite)
-favorite_searches_listing:SetColInfo{{name='Auto', width=.07, align='CENTER'}, {name='Favorite Searches', width=.93}}
+favorite_searches_listing:SetColInfo{{name='Auto', width=.13, align='CENTER'}, {name='Favorites', width=.87}}
 
 recent_searches_listing = listing.new(frame.saved.recent)
-recent_searches_listing:SetColInfo{{name='Recent Searches', width=1}}
+recent_searches_listing:SetColInfo{{name='Recent', width=1}}
 
 for listing in pairs(T.temp-T.set(favorite_searches_listing, recent_searches_listing)) do
 	for k, v in pairs(handlers) do

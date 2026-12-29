@@ -35,11 +35,11 @@ function M:render()
 			row.item_record = item_record
 			if self.selected and self.selected(item_record) or row.mouseover then
 				row.highlight:Show()
-			elseif not row.mouse_over then
+			else
 				row.highlight:Hide()
 			end
 			row.item.texture:SetTexture(item_record.texture)
-			row.item.name:SetText('[' .. item_record.name .. ']')
+			row.item.name:SetText(item_record.name)
 			local color = ITEM_QUALITY_COLORS[item_record.quality]
 			row.item.name:SetTextColor(color.r, color.g, color.b)
 			if item_record.aux_quantity > 1 then
@@ -66,18 +66,7 @@ function M.new(parent, on_click, selected)
 	scroll_frame:SetPoint('TOPLEFT', content_frame, 'TOPLEFT', 0, 0)
 	scroll_frame:SetPoint('BOTTOMRIGHT', content_frame, 'BOTTOMRIGHT', 0, 0)
 
-	local scroll_bar = _G[scroll_frame:GetName() .. 'ScrollBar']
-	scroll_bar:ClearAllPoints()
-	scroll_bar:SetPoint('TOPRIGHT', parent, -4, 2)
-	scroll_bar:SetPoint('BOTTOMRIGHT', parent, -4, 4)
-	scroll_bar:SetWidth(10)
-	local thumbTex = scroll_bar:GetThumbTexture()
-	thumbTex:SetPoint('CENTER', 0, 0)
-	thumbTex:SetTexture(EasyAH.color.content.background())
-	thumbTex:SetHeight(150)
-	thumbTex:SetWidth(scroll_bar:GetWidth())
-	_G[scroll_bar:GetName() .. 'ScrollUpButton']:Hide()
-	_G[scroll_bar:GetName() .. 'ScrollDownButton']:Hide()
+	local scroll_bar = gui.list_scrollbar(scroll_frame, parent, 0)
 
 	local function create_row(row_index)
 		local row = CreateFrame('Frame', nil, content_frame)
@@ -108,11 +97,7 @@ function M.new(parent, on_click, selected)
 		end)
 		row.item.button:SetScript('OnLeave', function() GameTooltip:Hide() end)
 
-		local highlight = row:CreateTexture()
-		highlight:SetAllPoints(row)
-		highlight:Hide()
-		highlight:SetTexture(1, .9, 0, .4)
-		row.highlight = highlight
+		row.highlight = gui.row_highlight(row, row_index)
 
 		return row
 	end

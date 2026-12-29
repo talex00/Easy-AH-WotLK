@@ -67,7 +67,6 @@ do
 			end
 			-- another addon may have loaded the Blizzard auction UI before EasyAH
 			if IsAddOnLoaded('Blizzard_AuctionUI') then auction_ui_loaded() end
-			print('loaded - /eah')
 		else
 			_M[event]()
 		end
@@ -199,9 +198,21 @@ do
 	function M.get_tab() return tab_info[index] end
 	function on_tab_click(i)
 		CloseDropDownMenus()
-		do (index and get_tab().CLOSE or pass)() end
+		if index then
+			local old = get_tab()
+			if old and old.CLOSE then
+				local ok, err = pcall(old.CLOSE)
+				if not ok then M.print('Tab close error:', err) end
+			end
+		end
 		index = i
-		do (index and get_tab().OPEN or pass)() end
+		if index then
+			local new = get_tab()
+			if new and new.OPEN then
+				local ok, err = pcall(new.OPEN)
+				if not ok then M.print('Tab open error:', err) end
+			end
+		end
 	end
 end
 
@@ -271,17 +282,9 @@ function M.cancel_auction(index, on_success, on_failure)
     return id
 end
 
-function handle.LOAD2()
-	frame:SetScale(account_data.scale)
-end
-
 function AUCTION_HOUSE_SHOW()
     safety.open()
-	-- UIParent may already have opened the Blizzard frame (e.g. when another
-	-- addon re-hooked AuctionFrame_Show); close it through the panel manager.
-	if AuctionFrame and AuctionFrame:IsShown() then HideUIPanel(AuctionFrame) end
-	frame:Show()
-	set_tab(1)
+	open_auction_page()
 end
 
 do
@@ -296,8 +299,7 @@ do
 		for _, handler in pairs(handlers) do
 			handler()
 		end
-		set_tab()
-		frame:Hide()
+		close_auction_page()
 	end
 end
 
@@ -313,44 +315,6 @@ do
 	end)
 	function AUCTION_OWNED_LIST_UPDATE()
 		current_owner_page = last_owner_page_requested or 0
-	end
-end
-
-local auction_ui_hooked
-function auction_ui_loaded()
-	-- only once: replacing AuctionFrame_Show twice would make it call itself
-	if auction_ui_hooked or not AuctionFrame then return end
-	auction_ui_hooked = true
-	-- In 3.3.5a UIParent opens the Blizzard auction house by calling
-	-- AuctionFrame_Show() on AUCTION_HOUSE_SHOW. The original port hooked the
-	-- global ShowUIPanel for this, which taints every UI panel in the game.
-	-- Only the auction house specific global is replaced now; the Blizzard
-	-- frame can still be opened with the "Blizzard UI" button.
-	orig[_G].AuctionFrame_Show = AuctionFrame_Show
-	_G.AuctionFrame_Show = function()
-		-- only refresh the Blizzard frame when the user opened it on purpose
-		if AuctionFrame:IsShown() then
-			return orig[_G].AuctionFrame_Show()
-		end
-	end
-	-- The Blizzard OnHide calls CloseAuctionHouse(), which would close the
-	-- auction house when EasyAH hides the Blizzard frame.
-	AuctionFrame:SetScript('OnHide', function()
-		StaticPopup_Hide('BUYOUT_AUCTION')
-		StaticPopup_Hide('CANCEL_AUCTION')
-		if AuctionDressUpFrame then HideUIPanel(AuctionDressUpFrame) end
-		SetAuctionsTabShowing(frame:IsShown() and true or false)
-	end)
-	-- XML binds the OnEvent handler directly (function="..."), so the script
-	-- itself is wrapped: the hidden Blizzard auctions tab does not need to
-	-- redraw on every owner list update EasyAH requests.
-	local auctions_on_event = AuctionFrameAuctions:GetScript('OnEvent')
-	if auctions_on_event then
-		AuctionFrameAuctions:SetScript('OnEvent', function(...)
-			if AuctionFrameAuctions:IsVisible() then
-				return auctions_on_event(...)
-			end
-		end)
 	end
 end
 
