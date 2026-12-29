@@ -610,7 +610,7 @@ function QueryAuctionItems(name, minLevel, maxLevel, invType, class, subclass, p
   H.ah.total = #res
   local page_items = {}
   for i = (page or 0) * 50 + 1, math.min(#res, ((page or 0) + 1) * 50) do tinsert(page_items, res[i]) end
-  H.auction_lists.list = page_items
+  H.auction_lists.list = getAll and res or page_items
   H.later('AUCTION_ITEM_LIST_UPDATE')
 end
 function GetOwnerAuctionItems(page) H.later('AUCTION_OWNED_LIST_UPDATE') end

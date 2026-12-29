@@ -95,10 +95,11 @@ do
         GameTooltip:SetText('GetAll Full Market Scan', 1, 1, 1)
         GameTooltip:AddLine('Requests a complete snapshot of all auctions in the AH from the server in one batch.', .8, .8, .8, true)
         GameTooltip:AddLine('Server cooldown: ~15 minutes.', 1, .8, 0)
-        if scan.can_get_all() then
+        local available, reason = scan.can_get_all()
+        if available then
             GameTooltip:AddLine('Status: Ready', 0, 1, 0)
         else
-            GameTooltip:AddLine('Status: Cooldown active', 1, 0, 0)
+            GameTooltip:AddLine(reason, 1, 0, 0)
         end
         GameTooltip:Show()
     end)

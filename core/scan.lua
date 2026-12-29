@@ -7,6 +7,12 @@ local history = require 'EasyAH.core.history'
 local safety = require 'EasyAH.core.safety'
 local PAGE_SIZE = 50 -- NUM_AUCTION_ITEMS_PER_PAGE
 local states = {}
+local GETALL_COOLDOWN = 900
+local GETALL_CHUNK = 40
+
+function M.get_all_active()
+    return states.list and states.list.params.get_all
+end
 
 -- 3.3.5a: the owner and bidder lists are not paged any more, the client gets
 -- all of them in a single batch (GetNumAuctionItems can return more than 50).
@@ -44,12 +50,21 @@ function M.stop()
     local s = get_state()
     if s then s.stopped = true end
 end
-function can_get_all()
-    if not CanSendAuctionQuery then return false end
-    local _, can_query_all = CanSendAuctionQuery()
-    return not not can_query_all and (can_query_all == true or can_query_all == 1)
+function M.can_get_all()
+    -- Relogging can reset the client flag before the server timer expires.
+    local last = EasyAH.character_data.last_getall
+    if last then
+        local elapsed = time() - last
+        if elapsed >= 0 and elapsed < GETALL_COOLDOWN then
+            local left = GETALL_COOLDOWN - elapsed
+            return false, format('Cooldown: %d:%02d', floor(left / 60), left % 60)
+        end
+    end
+    local normal, bulk = CanSendAuctionQuery()
+    if bulk ~= true and bulk ~= 1 then return false, 'GetAll unavailable or on cooldown' end
+    if normal ~= true and normal ~= 1 then return false, 'Auction house busy' end
+    return true
 end
-M.can_get_all = can_get_all
 
 local function query(s) return s.params.queries[s.query_index] end
 local function ignore_owner(s)
@@ -95,6 +110,16 @@ scan_page = function(i)
     if not s then return end
     if s.stopped then return finish(s, true) end
     i = i or 1
+    -- Yield even when every item in a chunk is missing from the cache.
+    if s.params.get_all and i > 1 and (i-1) % GETALL_CHUNK == 0 and not s.resuming then
+        do (s.params.on_chunk or pass)(i-1, s.batch) end
+        return EasyAH.wait(function()
+            if states.list ~= s then return end
+            s.resuming = true
+            return scan_page(i)
+        end)
+    end
+    s.resuming = nil
     if i > s.batch then
         do (s.params.on_page_scanned or pass)() end
         if query(s).blizzard_query and s.page and s.page < s.last_page then
@@ -103,7 +128,8 @@ scan_page = function(i)
         end
         return scan_next()
     end
-    local ar = info.auction(i, s.params.type)
+    local ar = info.auction(i, s.params.type, s.captured and s.captured[i])
+    if s.captured then s.captured[i] = nil end
     if not ar then
         return scan_page(i + 1)
     end
@@ -115,7 +141,7 @@ scan_page = function(i)
     end
     if ar.owner or ignore_owner(s) then
         local amount
-        if safety.is_armed() and ar.owner and not info.is_player(ar.owner) then
+        if not s.params.get_all and safety.is_armed() and ar.owner and not info.is_player(ar.owner) then
             if ar.buyout_price > 0 and (s.params.auto_buy_validator or pass)(ar) then amount = ar.buyout_price
             elseif not ar.high_bidder and (s.params.auto_bid_validator or pass)(ar) then amount = ar.bid_price end
         end
@@ -142,20 +168,38 @@ scan_page = function(i)
         if not query(s).validator or query(s).validator(ar) then (s.params.on_auction or pass)(ar) end
     end
     if states[s.params.type] ~= s then return end
-    if s.params.get_all and i % 200 == 0 then
-        do (s.params.on_chunk or pass)(i, s.batch) end
-        return EasyAH.wait(function()
-            if states[s.params.type] ~= s then return end
-            return scan_page(i + 1)
-        end)
-    end
     return scan_page(i + 1)
+end
+
+-- Copy cheap native fields before tooltip/history work. A sale can shift
+-- every subsequent index. Restart only the local copy, never the query.
+local function capture(s, first)
+    if states.list ~= s then return end
+    local n, total = GetNumAuctionItems('list')
+    if not n or n ~= total or n > s.batch or (n <= PAGE_SIZE and s.batch > PAGE_SIZE) then
+        return finish(s, false, 'GetAll list replaced during capture')
+    end
+    if n < s.batch then
+        s.batch, s.total, first = n, n, 1
+    end
+    local last = min(first + 499, n)
+    for i = first, last do s.captured[i] = info.capture_auction(i) end
+    if last < n then return EasyAH.wait(function() return capture(s, last + 1) end) end
+    do (s.params.on_page_loaded or pass)(1, 1, n) end
+    return scan_page(1)
 end
 
 accept = function()
     local s = get_state()
     s.batch, s.total = GetNumAuctionItems(s.params.type)
+    if s.params.get_all and (not s.batch or not s.total or s.batch ~= s.total) then
+        return finish(s, false, format('Incomplete response: %s / %s', tostring(s.batch), tostring(s.total)))
+    end
     s.batch, s.total = min(page_size(s), s.batch or 0), s.total or 0
+    if s.params.get_all then
+        s.last_page, s.captured = 0, {}
+        return capture(s, 1)
+    end
     s.last_page = (s.params.type == 'list' and not s.params.get_all) and max(0, ceil(s.total / PAGE_SIZE) - 1) or 0
     local q = query(s).blizzard_query
     s.last_page = min(s.last_page, q.last_page or s.last_page)
@@ -190,7 +234,23 @@ submit = function()
         if s.params.type == 'owner' then GetOwnerAuctionItems(s.page)
         elseif s.params.type == 'bidder' then GetBidderAuctionItems(s.page)
         elseif s.params.get_all then
-            QueryAuctionItems('', nil, nil, 0, 0, 0, 0, 0, 0, true)
+            -- One native request. Owner updates for an older page may arrive
+            -- first; keep listening without resending or switching to pages.
+            if SortAuctionClearSort then SortAuctionClearSort('list') end
+            EasyAH.character_data.last_getall = time()
+            QueryAuctionItems('', nil, nil, nil, nil, nil, 0, nil, nil, true)
+            local complete = false
+            return EasyAH.when(function()
+                if updated then
+                    local n, total = GetNumAuctionItems('list')
+                    complete = n ~= nil and n == total
+                end
+                return complete or GetTime() - sent_at >= 30
+            end, function()
+                cleanup(s)
+                if not updated then return finish(s, false, 'No GetAll response in 30s') end
+                return accept()
+            end)
         else
             QueryAuctionItems(q.name, q.min_level, q.max_level, q.slot, q.class, q.subclass, s.page, q.usable, q.quality)
         end
@@ -202,14 +262,14 @@ submit = function()
                 else
                     ready = true
                     local n = GetNumAuctionItems(s.params.type)
-                    local check_limit = s.params.get_all and min(n or 0, 20) or min(n or 0, page_size(s))
+                    local check_limit = min(n or 0, page_size(s))
                     for i = 1, check_limit do
                         local ar = T.temp-info.auction(i, s.params.type)
                         if not ar or not ar.owner then ready = false; break end
                     end
                 end
             end
-            return ready or ((updated or already_loaded(s)) and GetTime() - sent_at > 2) or GetTime() - sent_at > (s.params.get_all and 20 or 8)
+            return ready or ((updated or already_loaded(s)) and GetTime() - sent_at > 2) or GetTime() - sent_at > 8
         end, function()
             cleanup(s)
             if not updated and not already_loaded(s) and not ready then

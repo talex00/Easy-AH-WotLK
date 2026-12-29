@@ -1,5 +1,5 @@
 -- Standalone test runner for Easy-AH-WotLK improvements
-local base_dir = '/home/alex/Documents/Easy-AH-WotLK/'
+local base_dir = (arg[0]:match('^(.*[/\\])') or '') .. '../'
 dofile(base_dir .. 'tests/wow.lua')
 
 -- Real WoW sandbox does not expose math.randomseed
@@ -150,4 +150,76 @@ assert(q_thin.source == 'market', 'q_thin source should be market, got ' .. tost
 assert(q_thin.buyout == 6799, 'q_thin buyout should undercut 6800 to 6799, got ' .. tostring(q_thin.buyout))
 print('  Thin market (count = 2) successfully undercut market to 6799 with source = market.')
 
+print('\n=== 10. Native GetAll ===')
+local H = HARNESS
+H.ah_show()
+local send = _G.QueryAuctionItems
+local rows = {}
+for i = 1, 43222 do rows[i] = H.ah_data[1] end
+H.ah_data = rows
+local function run(mode)
+    EasyAH.character_data.last_getall = nil
+    local sent, loaded, done, reason = 0, 0, false
+    _G.QueryAuctionItems = function(...)
+        sent = sent + 1
+        assert(select(10, ...) == true and select(7, ...) == 0)
+        if mode == 'timeout' then return end
+        send(...)
+        if mode ~= 'full' then H.auction_lists.list = {unpack(rows, 1, 50)} end
+    end
+    local id = scan.start{type='list', get_all=true, queries={{blizzard_query={}}},
+        on_auction=function() loaded = loaded + 1 end,
+        on_complete=function() done = true end,
+        on_abort=function(r) reason = r end}
+    H.run(.4)
+    assert(sent == 1 and not done and not reason and not scan.can_get_all())
+    if mode == 'late' then
+        assert(loaded == 0)
+        H.auction_lists.list = rows
+        H.fire('AUCTION_ITEM_LIST_UPDATE')
+    elseif mode == 'stop' then scan.abort(id) end
+    H.run(120, .1)
+    assert(sent == 1, 'GetAll sent another query')
+    if mode == 'full' or mode == 'late' then
+        assert(done and loaded == #rows, tostring(reason) .. ': ' .. loaded)
+    else
+        assert(not done and reason and loaded == 0, mode)
+    end
+    print(mode, loaded, reason or 'complete')
+end
+for _, mode in ipairs({'full','late','partial','timeout','stop'}) do run(mode) end
+_G.QueryAuctionItems = send
+-- A removal before the cursor shifts every following index. Unique prices
+-- expose both skipped and duplicate lots even for identical item links.
+local function removal(size, during_copy)
+    EasyAH.character_data.last_getall = nil
+    H.ah_data = {}
+    for i = 1, size do H.ah_data[i] = H.make_auction(2589, 1, 100, 100+i, 'Seller') end
+    local sent, loaded, expected, done = H.query_count, 0
+    local function remove_first()
+        table.remove(H.auction_lists.list, 1)
+        H.ah.total = size - 1
+        H.fire('AUCTION_ITEM_LIST_UPDATE')
+    end
+    scan.start{type='list', get_all=true, queries={{blizzard_query={}}},
+        on_page_loaded=function(_, _, n) expected = n end,
+        on_chunk=function(i) if not during_copy and i == 21480 then remove_first() end end,
+        on_auction=function(ar)
+            loaded = loaded + 1
+            assert(ar.buyout_price == 100 + loaded + (during_copy and 1 or 0) and ar.owner == 'Seller')
+        end,
+        on_complete=function() done = true end}
+    if during_copy then
+        H.run(.5)
+        assert(not expected and H.ah.total == size)
+        remove_first()
+    end
+    H.run(130, .1)
+    assert(done and loaded == expected and expected == size - (during_copy and 1 or 0))
+    assert(H.ah.total == size - 1 and H.query_count == sent + 1)
+    print(during_copy and 'capture removal' or 'mid-scan removal', loaded, 'complete')
+end
+removal(5000, true)
+removal(42955, false)
+H.ah_close()
 print('\n=== ALL TESTS PASSED SUCCESSFULLY! ===\n')

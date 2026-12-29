@@ -106,25 +106,49 @@ function M.auction_sell_item()
 	end
 end
 
-function M.auction(index, query_type)
+-- Preserve the native return positions, including nil bidder/owner fields.
+function M.capture_auction(index)
+    local row = {GetAuctionItemInfo('list', index)}
+    row.link = GetAuctionItemLink('list', index)
+    row.duration = GetAuctionItemTimeLeft('list', index)
+    -- Remaining charges are auction-specific, unlike a generic item link.
+    local id = row.link and tonumber(strmatch(row.link, 'item:(%d+)'))
+    if id and max_item_charges(id) then
+        row.tooltip, row.money = tooltip('auction', 'list', index)
+    end
+    return row
+end
+
+local function auction_fields(index, query_type, row)
+    if row then return unpack(row, 1, 13) end
+    return GetAuctionItemInfo(query_type, index)
+end
+
+function M.auction(index, query_type, row)
     query_type = query_type or 'list'
 
-    local link = GetAuctionItemLink(query_type, index)
+    local link
+    if row then link = row.link else link = GetAuctionItemLink(query_type, index) end
 	if link then
         local item_id, suffix_id, unique_id, enchant_id = parse_link(link)
         local item_info = T.temp-item(item_id, suffix_id, unique_id, enchant_id)
         if not item_info then return end
 
-        local name, texture, count, quality, usable, level, start_price, min_increment, buyout_price, high_bid, high_bidder, owner, sale_status = GetAuctionItemInfo(query_type, index)
+        local name, texture, count, quality, usable, level, start_price, min_increment, buyout_price, high_bid, high_bidder, owner, sale_status = auction_fields(index, query_type, row)
 
-    	local duration = GetAuctionItemTimeLeft(query_type, index)
+        local duration
+        if row then duration = row.duration else duration = GetAuctionItemTimeLeft(query_type, index) end
     	-- 3.3.5a: for sold own auctions this is the number of seconds until the
     	-- money is delivered, keep the time left bucket stable instead
     	local delivery_time
     	if sale_status == 1 then
     		delivery_time, duration = duration, 0
     	end
-        local tooltip, tooltip_money = tooltip('auction', query_type, index)
+        local lines, tooltip_money
+        if not row then lines, tooltip_money = tooltip('auction', query_type, index)
+        elseif row.tooltip then lines, tooltip_money = row.tooltip, row.money
+        else lines, tooltip_money = tooltip('link', link) end
+        local tooltip = lines
         local max_charges = max_item_charges(item_id)
         local charges = max_charges and item_charges(tooltip)
         local aux_quantity = charges or count

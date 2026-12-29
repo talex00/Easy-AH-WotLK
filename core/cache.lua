@@ -3,6 +3,7 @@ EasyAH_module 'EasyAH.util.info'
 local T = require 'T'
 local EasyAH = require 'EasyAH'
 local persistence = require 'EasyAH.util.persistence'
+local scan = require 'EasyAH.core.scan'
 
 local MIN_ITEM_ID = 1
 -- 3.3.5a item ids go up to ~56800 (vanilla stopped below 30000)
@@ -202,6 +203,9 @@ end
 
 function scan_wdb(item_id)
 	item_id = item_id or MIN_ITEM_ID
+    if scan.get_all_active() then
+        return EasyAH.thread(EasyAH.when, EasyAH.later(.5), scan_wdb, item_id)
+    end
 
 	-- bounded work per step: at most 250 ids and 40 newly cached items
 	local processed, added = 0, 0

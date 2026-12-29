@@ -276,11 +276,13 @@ function M.start_getall_scan()
         EasyAH.print('Stop the current operation first.')
         return
     end
-    if not scan.can_get_all() then
-        EasyAH.print('GetAll scan is on cooldown (~15 min server cooldown).')
+    local available, reason = scan.can_get_all()
+    if not available then
+        EasyAH.print('GetAll:', reason)
         return
     end
 
+    local expected
     new_search('GetAll Full Scan', nil, nil, false)
     local search = current_search()
     set_subtab(RESULTS)
@@ -296,6 +298,7 @@ function M.start_getall_scan()
             search.status_bar:set_text('Requesting GetAll full market snapshot...')
         end,
         on_page_loaded = function(_, _, total)
+            expected = total
             search.status_bar:set_text(format('GetAll loading %d auctions...', total or 0))
         end,
         on_chunk = function(current, total)
@@ -308,7 +311,9 @@ function M.start_getall_scan()
         end,
         on_complete = function()
             search.status_bar:update_status(1, 1)
-            search.status_bar:set_text(format('GetAll complete: %d auctions loaded', getn(search.records)))
+            local count = getn(search.records)
+            search.status_bar:set_text(count == expected and format('GetAll complete: %d auctions loaded', count)
+                or format('GetAll incomplete: %d / %d auctions readable', count, expected))
             search.table:SetDatabase(search.records)
             search.active = false
             update_start_stop()
