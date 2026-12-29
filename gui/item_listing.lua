@@ -8,20 +8,28 @@ local gui = require 'EasyAH.gui'
 local ROW_HEIGHT = 39
 
 function M:render()
-
-	if getn(self.item_records or T.empty) > getn(self.rows) then
+	local visible = floor(self.viewport:GetHeight() / ROW_HEIGHT)
+	local count = getn(self.item_records)
+	for i = #self.rows + 1, visible do self.rows[i] = self.create_row(i) end
+	if count > visible then
 		self.content_frame:SetPoint('BOTTOMRIGHT', -15, 0)
 	else
 		self.content_frame:SetPoint('BOTTOMRIGHT', 0, 0)
 	end
 
-	FauxScrollFrame_Update(self.scroll_frame, getn(self.item_records), getn(self.rows), ROW_HEIGHT)
+	FauxScrollFrame_Update(self.scroll_frame, count, visible, ROW_HEIGHT)
 	local offset = FauxScrollFrame_GetOffset(self.scroll_frame)
+	local limit = max(0, count - visible)
+	if offset > limit then
+		offset = limit
+		self.scroll_frame.offset = offset
+		self.scroll_bar:SetValue(offset * ROW_HEIGHT)
+	end
 
 	local rows = self.rows
 
 	for i, row in pairs(rows) do
-		local item_record = self.item_records[i + offset]
+		local item_record = i <= visible and self.item_records[i + offset]
 
         if item_record then
 			row.item_record = item_record
@@ -42,6 +50,7 @@ function M:render()
             row:Show()
         else
             row:Hide()
+            row.item_record = nil
         end
 	end
 end
@@ -54,7 +63,7 @@ function M.new(parent, on_click, selected)
 	scroll_frame:SetScript('OnVerticalScroll', function(self, offset)
 		FauxScrollFrame_OnVerticalScroll(self, offset, ROW_HEIGHT, function() render(self.item_listing) end)
 	end)
-	scroll_frame:SetPoint('TOPLEFT', content_frame, 'TOPLEFT', 0, 29)
+	scroll_frame:SetPoint('TOPLEFT', content_frame, 'TOPLEFT', 0, 0)
 	scroll_frame:SetPoint('BOTTOMRIGHT', content_frame, 'BOTTOMRIGHT', 0, 0)
 
 	local scroll_bar = _G[scroll_frame:GetName() .. 'ScrollBar']
@@ -70,11 +79,7 @@ function M.new(parent, on_click, selected)
 	_G[scroll_bar:GetName() .. 'ScrollUpButton']:Hide()
 	_G[scroll_bar:GetName() .. 'ScrollDownButton']:Hide()
 
-	local rows = T.acquire()
-	local row_index = 1
-	local max_height = content_frame:GetHeight()
-	local total_height = 0
-	while total_height + ROW_HEIGHT < max_height do
+	local function create_row(row_index)
 		local row = CreateFrame('Frame', nil, content_frame)
 		row:SetHeight(ROW_HEIGHT)
 		row:SetPoint('TOPLEFT', content_frame, 0, -((row_index - 1) * ROW_HEIGHT))
@@ -109,18 +114,24 @@ function M.new(parent, on_click, selected)
 		highlight:SetTexture(1, .9, 0, .4)
 		row.highlight = highlight
 
-		rows[row_index] = row
-		row_index = row_index + 1
-		total_height = total_height + ROW_HEIGHT
+		return row
 	end
 	
 	local item_listing = {
 		selected = selected,
 		content_frame = content_frame,
 		scroll_frame = scroll_frame,
-		rows = rows,
+		viewport = parent,
+		scroll_bar = scroll_bar,
+		create_row = create_row,
+		item_records = {},
+		rows = T.acquire(),
 	}
 	scroll_frame.item_listing = item_listing
+	-- Anchors can resolve after construction, and the window can resize.
+	local function refresh() render(item_listing) end
+	parent:SetScript('OnSizeChanged', refresh)
+	parent:SetScript('OnShow', refresh)
 	
 	return item_listing
 end

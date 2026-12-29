@@ -222,4 +222,24 @@ end
 removal(5000, true)
 removal(42955, false)
 H.ah_close()
+print('\n=== 11. Post inventory viewport ===')
+local listing = require 'EasyAH.gui.item_listing'
+local viewport = CreateFrame('Frame', nil, UIParent)
+viewport:SetHeight(7*39)
+local inventory = listing.new(viewport, function() end, function() return false end)
+local records = {}
+for i=1,20 do records[i] = {name=tostring(i), texture='icon', quality=1, aux_quantity=1} end
+listing.populate(inventory, records)
+assert(#inventory.rows == 7)
+local scroll = inventory.scroll_frame
+scroll:GetScript('OnVerticalScroll')(scroll, 13*39)
+assert(inventory.rows[7].item_record == records[20])
+viewport:SetHeight(12*39+5)
+viewport:GetScript('OnSizeChanged')(viewport)
+assert(#inventory.rows == 12 and inventory.rows[12].item_record == records[20])
+viewport:SetHeight(11*39)
+viewport:GetScript('OnShow')(viewport)
+assert(not inventory.rows[12]:IsShown() and inventory.rows[11].item_record == records[19])
+listing.populate(inventory, {records[1]})
+assert(inventory.rows[1].item_record == records[1] and not inventory.rows[2]:IsShown())
 print('\n=== ALL TESTS PASSED SUCCESSFULLY! ===\n')

@@ -55,7 +55,7 @@ gui.horizontal_line(frame.inventory, -45)
 do
 	local f = CreateFrame('Frame', nil, frame.inventory)
 	f:SetPoint('TOPLEFT', 0, -51)
-	f:SetPoint('BOTTOMRIGHT', 0, 40)
+	f:SetPoint('BOTTOMRIGHT', 0, 4)
 	inventory_listing = item_listing.new(
 		f,
 	    function(self, button) -- OnMouseUp(row, button)
@@ -247,8 +247,11 @@ do
     duration_dropdown = dropdown
 end
 do
-    local checkbox = gui.checkbox(frame.inventory)
-    checkbox:SetPoint('BOTTOMLEFT', 16, 12)
+	local checkbox = gui.checkbox(frame.inventory)
+	checkbox:SetPoint('BOTTOMLEFT', 16, 12)
+	local viewport = inventory_listing.viewport
+	checkbox:HookScript('OnShow', function() viewport:SetPoint('BOTTOMRIGHT', 0, 40) end)
+	checkbox:HookScript('OnHide', function() viewport:SetPoint('BOTTOMRIGHT', 0, 4) end)
     checkbox:SetScript('OnClick', function(self)
         if not selected_item then return end
         local settings = read_settings()
