@@ -75,6 +75,30 @@ local EasyAH = require 'EasyAH'
 assert(filter_util.filters['min-ilvl'], 'min-ilvl filter missing')
 assert(filter_util.filters['max-ilvl'], 'max-ilvl filter missing')
 
+print('\n=== 3b. Cyrillic input encoding ===')
+assert(EasyAH.fix_text_encoding('Ñëèòîê ñàðîíèòà') == 'Слиток саронита',
+    'Windows-1251 text must be repaired to UTF-8')
+assert(EasyAH.fix_text_encoding('Слиток саронита') == 'Слиток саронита',
+    'valid UTF-8 text must be left untouched')
+assert(EasyAH.fix_text_encoding('Saronite Bar') == 'Saronite Bar',
+    'ASCII text must be left untouched')
+assert(EasyAH.fix_text_encoding('Café') == 'Café',
+    'accented Latin words must not be converted')
+assert(EasyAH.fix_text_encoding('|c01FFFEFAÑëèòîê|r') == '|c01FFFEFAСлиток|r',
+    'a color code ending in a hex letter must not block repair')
+assert(EasyAH.fix_text_encoding('ùè') == 'щи', 'short Cyrillic words must be repaired')
+local repaired_query = filter_util.query('ñëèòîê ñàðîíèòà')
+assert(repaired_query and repaired_query.blizzard_query.name == 'слиток саронита',
+    'filter parser must repair encoded item names')
+local repaired_search_box = require('EasyAH.gui').editbox(CreateFrame('Frame', nil, UIParent))
+repaired_search_box:SetText('Ñëèòîê')
+assert(repaired_search_box:GetText() == 'Слиток', 'edit box input must be repaired')
+local repaired_char_text
+repaired_search_box.char = function(self) repaired_char_text = self:GetText() end
+repaired_search_box:SetText('ñëèòîê')
+repaired_search_box:GetScript('OnChar')(repaired_search_box, '')
+assert(repaired_char_text == 'слиток', 'OnChar must see repaired text')
+
 local test_item_high = {level = 80, item_level = 264, buyout_price = 1000, unit_buyout_price = 1000}
 local test_item_low = {level = 80, item_level = 200, buyout_price = 500, unit_buyout_price = 500}
 
@@ -378,6 +402,23 @@ assert(AuctionFrame.numTabs == 4 and EasyAH.get_tab().name == 'Search')
 for _, msg in ipairs(H.chat) do
     assert(not msg:find('Tab open error', 1, true) and not msg:find('Tab close error', 1, true), msg)
 end
+
+print('\n=== 13. Cyrillic auction search ===')
+H.items[36913] = {name='Слиток саронита', quality=1, ilvl=80, req=0,
+    class='Trade Goods', subclass='Metal & Stone', stack=20, equip='', tex='x', price=12500}
+H.ah_data = {H.make_auction(36913, 20, 3691300, 3691300, 'Seller', 4)}
+H.ah.total = 1
+EasyAH.set_tab(1)
+search_env.set_filter('Ñëèòîê ñàðîíèòà')
+assert(search_env.search_box:GetText() == 'Слиток саронита', 'search box did not repair the encoded input')
+search_env.execute()
+assert(search_env.current_search().active, 'auction search did not start')
+H.run(5)
+local cyrillic_search = search_env.current_search()
+assert(cyrillic_search.records and #cyrillic_search.records == 1,
+    'Cyrillic search returned ' .. tostring(cyrillic_search.records and #cyrillic_search.records))
+assert(cyrillic_search.records[1].name == 'Слиток саронита', 'Cyrillic search returned the wrong item')
+
 H.ah_close()
 assert(#H.errors == 0, H.errors[1])
 print('\n=== ALL TESTS PASSED SUCCESSFULLY! ===\n')

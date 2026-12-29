@@ -337,11 +337,27 @@ function M.editbox(parent)
 	    self:SetScript('OnUpdate', nil)
 	    do (self.focus_loss or pass)(self) end
     end)
+    local function repair_text(self)
+        if self.repairing_encoding then return false end
+        local text = self:GetText()
+        local fixed = EasyAH.fix_text_encoding(text)
+        if fixed == text then return false end
+        local cursor = self.GetCursorPosition and self:GetCursorPosition()
+        self.repairing_encoding = true
+        self:SetText(fixed)
+        self.repairing_encoding = false
+        if cursor and self.SetCursorPosition then self:SetCursorPosition(cursor) end
+        return true
+    end
     editbox:SetScript('OnTextChanged', function(self, user_input)
+        if repair_text(self) then return end
 	    self.overlay:SetText(self.formatter and self.formatter(self:GetText()) or self:GetText())
 	    do (self.change or pass)(self, user_input) end
     end)
-    editbox:SetScript('OnChar', function(self, char) (self.char or pass)(self, char) end)
+    editbox:SetScript('OnChar', function(self, char)
+        repair_text(self)
+        do (self.char or pass)(self, char) end
+    end)
     do
         local last_click = T.map('t', 0)
         editbox:SetScript('OnMouseDown', function(self, button)

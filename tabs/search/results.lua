@@ -338,7 +338,8 @@ function M.execute(resume, real_time)
 	if resume then
 		search_box:SetText(current_search().filter_string or '')
 	end
-	local filter_string, first_page, last_page = search_box:GetText(), nil, nil
+	local filter_string = EasyAH.fix_text_encoding(search_box:GetText())
+	local first_page, last_page
 
 	local queries, error = filter_util.queries(filter_string)
 	if not queries then

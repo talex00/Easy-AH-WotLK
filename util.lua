@@ -174,6 +174,89 @@ function M.character_count(str)
 	return count
 end
 
+-- WoW 3.3.5a ruRU can surface typed Cyrillic as Windows-1251 bytes
+-- interpreted as Latin-1 (for example, "Слиток" arrives as "Ñëèòîê").
+-- Item names and all other localized strings are UTF-8, so repair those
+-- runs before using the text for completion or auction queries.
+local cp1251_cyrillic = {
+	[0xA1] = 0x040E, [0xA2] = 0x045E, [0xA3] = 0x0408, [0xA5] = 0x0490,
+	[0xA8] = 0x0401, [0xAA] = 0x0404, [0xAF] = 0x0407,
+	[0xB2] = 0x0406, [0xB3] = 0x0456, [0xB4] = 0x0491, [0xB8] = 0x0451,
+	[0xBA] = 0x0454, [0xBC] = 0x0458, [0xBD] = 0x0405, [0xBE] = 0x0455,
+	[0xBF] = 0x0457,
+}
+for i = 0, 31 do
+	cp1251_cyrillic[0xC0 + i] = 0x0410 + i
+	cp1251_cyrillic[0xE0 + i] = 0x0430 + i
+end
+
+local function utf8_char2(cp)
+	return string.char(0xC0 + floor(cp / 0x40), 0x80 + cp % 0x40)
+end
+
+local function ascii_letter(byte)
+	return byte and ((byte >= 0x41 and byte <= 0x5A) or (byte >= 0x61 and byte <= 0x7A))
+end
+
+local function ends_with_color_code(str, byte_index)
+	-- A |cRRGGBBAA code immediately before the word is formatting, not a
+	-- Latin word glued to the Cyrillic text.
+	local start = byte_index - 10
+	if start < 1 then return false end
+	return strsub(str, start, byte_index - 1):match('^|c%x%x%x%x%x%x%x%x$') ~= nil
+end
+
+function M.fix_text_encoding(str)
+	if type(str) ~= 'string' or str == '' then return str end
+
+	local out = {}
+	local changed = false
+	local i, n = 1, #str
+	while i <= n do
+		local b1, b2 = string.byte(str, i), i < n and string.byte(str, i + 1)
+		local cp
+		if b1 == 0xC2 and b2 and b2 >= 0xA1 and b2 <= 0xBF then
+			cp = b2
+		elseif b1 == 0xC3 and b2 and b2 >= 0x80 and b2 <= 0xBF then
+			cp = 0xC0 + b2 - 0x80
+		end
+
+		if cp and cp1251_cyrillic[cp] then
+			local start = i
+			local bytes = {}
+			while i <= n do
+				local c1, c2 = string.byte(str, i), i < n and string.byte(str, i + 1)
+				local cc
+				if c1 == 0xC2 and c2 and c2 >= 0xA1 and c2 <= 0xBF then
+					cc = c2
+				elseif c1 == 0xC3 and c2 and c2 >= 0x80 and c2 <= 0xBF then
+					cc = 0xC0 + c2 - 0x80
+				end
+				if not cc or not cp1251_cyrillic[cc] then break end
+				bytes[#bytes + 1] = utf8_char2(cp1251_cyrillic[cc])
+				i = i + 2
+			end
+
+			-- Do not turn accented Latin words ("Café") into mixed-script
+			-- gibberish. A real Russian word is not embedded in ASCII letters.
+			local before = start > 1 and string.byte(str, start - 1)
+			local after = i <= n and string.byte(str, i)
+			if ascii_letter(after) or (ascii_letter(before) and not ends_with_color_code(str, start)) then
+				out[#out + 1] = strsub(str, start, i - 1)
+			else
+				out[#out + 1] = table.concat(bytes)
+				changed = true
+			end
+		else
+			out[#out + 1] = strsub(str, i, i)
+			i = i + 1
+		end
+	end
+
+	if not changed then return str end
+	return table.concat(out)
+end
+
 function M.round(x)
 	return floor(x + .5)
 end

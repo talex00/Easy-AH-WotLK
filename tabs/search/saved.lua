@@ -7,6 +7,12 @@ local gui = require 'EasyAH.gui'
 
 function EasyAH.handle.LOAD()
 	recent_searches, favorite_searches = EasyAH.realm_data.recent_searches, EasyAH.realm_data.favorite_searches
+	for _, list in ipairs{T.list(recent_searches or {}), T.list(favorite_searches or {})} do
+		for _, search in ipairs(list) do
+			search.filter_string = EasyAH.fix_text_encoding(search.filter_string)
+			search.prettified = EasyAH.fix_text_encoding(search.prettified)
+		end
+	end
 end
 
 function update_search_listings()
@@ -42,6 +48,8 @@ function update_search_listings()
 end
 
 function new_recent_search(filter_string, prettified)
+	filter_string = EasyAH.fix_text_encoding(filter_string)
+	prettified = EasyAH.fix_text_encoding(prettified)
 	for i = getn(recent_searches), 1, -1 do
 		if recent_searches[i].filter_string == filter_string then
 			tremove(recent_searches, i)
@@ -132,6 +140,7 @@ function get_auto_bid_validator()
 end
 
 function add_favorite(filter_string)
+	filter_string = EasyAH.fix_text_encoding(filter_string)
 	local queries, error = filter_util.queries(filter_string)
 	if queries then
 		tinsert(favorite_searches, 1, T.map(

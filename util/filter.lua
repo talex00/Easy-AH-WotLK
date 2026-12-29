@@ -331,6 +331,7 @@ function parse_parameter(input_type, str)
 end
 
 function M.parse_filter_string(str)
+    str = EasyAH.fix_text_encoding(str)
     local filter, post_filter = T.acquire(), T.acquire()
     local blizzard_filter_parser = blizzard_filter_parser()
 
