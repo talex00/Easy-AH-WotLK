@@ -301,7 +301,7 @@ do
 		{'bid_vs_buyout', 'Bid as fraction of buyout', 0.01, 1, 0.01},
 		{'de_reco_factor', 'Disenchant recommendation: value factor', 0, 2, 0.01},
 		{'de_reco_flat', 'Disenchant bonus (copper)', 0, 500, 5},
-		{'vendor_reco', 'Vendor threshold multiplier', 0, 5, 0.01},
+		{'risk_cover', 'Deposit risk cover (x)', 0, 3, 0.1},
 		{'review_multiple', 'Skip above × history (0 = off)', 0, 20, 0.5},
 		{'min_market_sample', 'Min. competing lots (0 = off)', 0, 10, 1},
 	}

@@ -362,7 +362,7 @@ do
 	local label = gui.label(frame.parameters, 12)
 	label:SetPoint('TOPLEFT', frame.parameters, 'TOPLEFT', 270, -132)
     label:SetPoint('TOPRIGHT', frame.parameters, 'TOPRIGHT', -8, -132)
-    label:SetHeight(46)
+    label:SetHeight(80)
 	label:SetJustifyH('LEFT')
 	profit = label
 end

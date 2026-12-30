@@ -24,6 +24,7 @@ M.AUTOPRICE_DEFAULTS = {
 	vendor_reco = 1.35,
 	review_multiple = 5,
 	min_market_sample = 0,
+	risk_cover = 1,
 }
 
 
@@ -113,20 +114,68 @@ function M.quote(key, ii, qty, duration, sp, bp)
     if status then return nil, status end
     local bid, buyout = max(1, EasyAH.round(sp * qty)), EasyAH.round(bp * qty)
     if not safety.money(bid) or bid < 1 or not safety.money(buyout) or (buyout > 0 and bid > buyout) or (automatic and buyout < 1) then return nil, 'invalid_price' end
+
+    local cut_rate = cut()
     local vendor = (ii and ii.item_id and info.vendor_sell_price(ii.item_id)) or 0
     local vendor_total = vendor * qty
     local margin = max(0, tonumber(EasyAH.account_data.min_profit_margin) or 5)
     local minimum = ceil(vendor_total * (1 + margin / 100))
-    local bid_net, buyout_net = floor(bid * (1 - cut())), buyout > 0 and floor(buyout * (1 - cut())) or nil
+    local full_vendor = ii.item_id and EasyAH.select(11, GetItemInfo(ii.item_id))
+    if type(full_vendor) ~= 'number' then full_vendor = vendor * (ii.max_charges or 1) end
+    local deposit = M.deposit_estimate(full_vendor, ii.max_charges and 1 or qty, duration)
+    local risk_cover = cfg('risk_cover')
+    local risk_adjusted = false
+
+    -- For a vendor-only trial price, cover the deposit risk explicitly. A
+    -- live market price is never raised silently: only its bid discount may
+    -- be compressed, otherwise the position is marked high_risk.
+    if automatic and risk_cover > 0 then
+        local required_net = max(minimum, vendor_total + ceil(deposit * risk_cover))
+        local required_gross = ceil(required_net / (1 - cut_rate))
+        local ratio = min(1, cfg('bid_vs_buyout'))
+        if source == 'vendor_estimate' then
+            if buyout < required_gross then
+                local target_buyout = max(buyout, ceil(required_gross / ratio))
+                local target_bid = max(bid, required_gross, EasyAH.round(target_buyout * ratio))
+                if target_bid > target_buyout then target_bid = target_buyout end
+                if target_buyout ~= buyout or target_bid ~= bid then
+                    bid, buyout = target_bid, target_buyout
+                    risk_adjusted = true
+                end
+            elseif bid < required_gross then
+                bid = min(buyout, required_gross)
+                risk_adjusted = true
+            end
+        elseif source ~= 'manual_buyout' and buyout >= required_gross and bid < required_gross then
+            bid = min(buyout, required_gross)
+            risk_adjusted = true
+        end
+    end
+
+    if not safety.money(bid) or bid < 1 or not safety.money(buyout) or (buyout > 0 and bid > buyout) or (automatic and buyout < 1) then return nil, 'invalid_price' end
+
+    local bid_net, buyout_net = floor(bid * (1 - cut_rate)), buyout > 0 and floor(buyout * (1 - cut_rate)) or nil
     local low = vendor > 0 and (bid_net < minimum or (buyout_net and buyout_net < minimum))
     -- Disenchanting is a recommendation, not a pricing failure: the computed
-    -- price must still reach the Post panel. Post All skips automatic quotes
-    -- carrying this flag, keeping its previous safety behavior.
+    -- price must still reach the Post panel. Post All skips quotes carrying
+    -- this flag regardless of whether they came from auto or remembered prices.
     local de = disenchant.value(ii.slot, ii.quality, ii.item_level or ii.level, ii.item_id)
-    local disenchant_recommendation = de and bp < cfg('de_reco_factor') * de - cfg('de_reco_flat')
+    local de_price = buyout > 0 and (buyout / qty) or (bid / qty)
+    local disenchant_recommendation = de and de_price < cfg('de_reco_factor') * de - cfg('de_reco_flat')
+    local gain_bid = bid_net - vendor_total
+    local gain_buyout = buyout_net and (buyout_net - vendor_total) or nil
+    local high_risk = risk_cover > 0 and gain_bid < deposit * risk_cover
+    local tentative = source == 'vendor_estimate' or source == 'vendor_buy'
+    local function break_even(gain)
+        if deposit > 0 and gain and gain > 0 then return deposit / (deposit + gain) end
+    end
     return {bid=bid, buyout=buyout, unit_bid=bid/qty, unit_buyout=buyout/qty, source=source,
         vendor=vendor_total, bid_net=bid_net, buyout_net=buyout_net, low_profit=low,
         disenchant=disenchant_recommendation,
+        deposit=deposit, gain_bid=gain_bid, gain_buyout=gain_buyout,
+        high_risk=high_risk, tentative=tentative,
+        breakeven_bid=break_even(gain_bid), breakeven_buyout=break_even(gain_buyout),
+        risk_adjusted=risk_adjusted,
         created=GetTime(), context=history.context(), automatic=automatic}
 end
 function M.reason_text(reason)
@@ -134,8 +183,17 @@ function M.reason_text(reason)
         insufficient='Not enough price data', vendor_unknown='Vendor price unknown; select the item first',
         low_profit='Starting bid or buyout below the vendor safety floor', invalid_price='Invalid bid/buyout',
         invalid_parameters='Invalid quantity/duration', disenchant='Disenchanting may be better',
-        review='Price far above history: review manually', insufficient_money='Not enough money for deposit'}
+        review='Price far above history: review manually', insufficient_money='Not enough money for deposit',
+        high_risk='High deposit risk: potential bid gain is below the deposit',
+        tentative='Trial price: no current market or history'}
     return labels[reason] or tostring(reason or '')
+end
+function M.skip_reason(q, fallback)
+    if not q then return fallback end
+    if q.low_profit then return 'low_profit' end
+    if q.high_risk then return 'high_risk' end
+    if q.tentative then return 'tentative' end
+    if q.disenchant then return 'disenchant' end
 end
 local function finish(result, detail)
     if not state then return end

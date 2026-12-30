@@ -18,6 +18,7 @@ local safety = require 'EasyAH.core.safety'
 local batch, pending_post, pending_plan
 local market_scanning = false
 local latest_plan = {}
+local auto_display
 
 local tab = EasyAH.tab 'Post'
 
@@ -94,6 +95,7 @@ function tab.CLOSE()
     if frame then frame:Hide() end
     stop_all()
     selected_item = nil
+    auto_display = nil
     if bid_listing and buyout_listing then update_auction_listings() end
 end
 
@@ -203,6 +205,7 @@ end
 
 function price_update()
     if selected_item then
+        if get_bid_selection() or get_buyout_selection() then auto_display = nil end
         local historical_value = history.value(selected_item.key)
         if get_bid_selection() or get_buyout_selection() then
 	        set_unit_start_price(undercut(get_bid_selection() or get_buyout_selection(), stack_size_slider:GetValue(), get_bid_selection()))
@@ -220,8 +223,69 @@ end
 
 local function item_details(record)
     local ii = info.item(record.item_id, record.suffix_id)
-    if ii then ii.item_id = record.item_id end
+    if ii then
+        ii.item_id = record.item_id
+        ii.max_charges = record.max_charges
+    end
     return ii
+end
+
+local function matching_auto_quote(q, key, size, duration)
+    local d = auto_display
+    if not d or not q or d.key ~= key or d.size ~= size or d.duration ~= duration then return nil end
+    if abs(q.unit_bid - d.quote.unit_bid) > 0.0001
+        or abs(q.unit_buyout - d.quote.unit_buyout) > 0.0001 then
+        return nil
+    end
+    return d.quote
+end
+
+local function set_auto_prices(q, item_key, size, duration)
+    if not q or not q.unit_bid or q.unit_bid <= 0 or not q.unit_buyout or q.unit_buyout <= 0 then return false end
+    set_unit_start_price(q.unit_bid)
+    set_unit_buyout_price(q.unit_buyout)
+    unit_start_price_input:SetText(money.to_string(q.unit_bid, true, nil, nil, true))
+    unit_buyout_price_input:SetText(money.to_string(q.unit_buyout, true, nil, nil, true))
+    local hist = history.value(item_key)
+    start_price_percentage:SetText((hist and hist > 0) and gui.percentage_historical(EasyAH.round(q.unit_bid / hist * 100)) or '---')
+    buyout_price_percentage:SetText((hist and hist > 0) and gui.percentage_historical(EasyAH.round(q.unit_buyout / hist * 100)) or '---')
+    auto_display = {quote=q, key=item_key, size=size, duration=duration}
+    refresh = true
+    return true
+end
+
+local function reprice_auto_if_active()
+    if not selected_item or not auto_display or auto_display.key ~= selected_item.key then return end
+    local sp, bp = get_unit_start_price(), get_unit_buyout_price()
+    if abs(sp - auto_display.quote.unit_bid) > 0.0001
+        or abs(bp - auto_display.quote.unit_buyout) > 0.0001 then
+        return
+    end
+    local size = stack_size_slider:GetValue()
+    local duration = UIDropDownMenu_GetSelectedValue(duration_dropdown)
+    local q = post.quote(selected_item.key, item_details(selected_item), size, duration, 0, 0)
+    set_auto_prices(q, selected_item.key, size, duration)
+end
+
+local function quote_warnings(q, colored)
+    local warnings = {}
+    local function add(text, color)
+        warnings[#warnings + 1] = colored and color(text) or text
+    end
+    if q.low_profit then add('Below vendor floor', EasyAH.color.red) end
+    if q.high_risk then
+        local rate = q.breakeven_bid and format(' (need sale rate > %.1f%%)', q.breakeven_bid * 100) or ''
+        add(format('High risk: deposit %s > bid gain %s%s',
+            money.to_string(q.deposit, nil, true, nil, true),
+            money.to_string(q.gain_bid, nil, true, nil, true), rate), EasyAH.color.red)
+    end
+    if q.tentative then
+        add('Trial price (' .. tostring(q.source) .. (q.risk_adjusted and ', risk-adjusted' or '') .. ')', EasyAH.color.yellow)
+    elseif q.risk_adjusted then
+        add('Bid covers deposit risk (' .. tostring(q.source) .. ')', EasyAH.color.green)
+    end
+    if q.disenchant then add('Disenchanting may be better', EasyAH.color.orange) end
+    return warnings
 end
 local function start_confirmed(p, allow_low)
     if not p or p.session ~= safety.session_id() or not safety.is_open() or GetTime() - p.created > 60 then
@@ -238,6 +302,12 @@ StaticPopupDialogs.EASYAH_POST_LOW_PROFIT = {
     OnAccept = function() local p = pending_post; pending_post = nil; start_confirmed(p, true) end,
     OnCancel = function() pending_post = nil end,
 }
+StaticPopupDialogs.EASYAH_POST_RISK = {
+    text = 'This auction has a deposit risk or uses a trial price estimate:\n\n%s\n\nPost it anyway?',
+    button1 = 'Post Anyway', button2 = 'Cancel', timeout = 0, whileDead = 1, hideOnEscape = 1,
+    OnAccept = function() local p = pending_post; pending_post = nil; start_confirmed(p, false) end,
+    OnCancel = function() pending_post = nil end,
+}
 function post_auctions()
     if not selected_item or market_scanning or batch or post.busy() or safety.busy() or safety.blocked() then return end
     if price_input_invalid then EasyAH.print('Correct the price input first.'); return end
@@ -246,8 +316,17 @@ function post_auctions()
     if count < 1 then return end
     local q, reason = post.quote(selected_item.key, item_details(selected_item), size, duration, get_unit_start_price(), get_unit_buyout_price())
     if not q then EasyAH.print(post.reason_text(reason)); return end
+    local display_q = matching_auto_quote(q, selected_item.key, size, duration) or q
     local p = {key=selected_item.key, size=size, count=count, duration=duration, q=q, session=safety.session_id(), created=GetTime()}
-    if q.low_profit then pending_post = p; StaticPopup_Show('EASYAH_POST_LOW_PROFIT') else start_confirmed(p, false) end
+    if q.low_profit then
+        pending_post = p
+        StaticPopup_Show('EASYAH_POST_LOW_PROFIT')
+    elseif display_q.high_risk or display_q.tentative then
+        pending_post = p
+        StaticPopup_Show('EASYAH_POST_RISK', table.concat(quote_warnings(display_q, false), '\n'))
+    else
+        start_confirmed(p, false)
+    end
 end
 function M.post_auctions_bind() post_auctions() end
 function M.stop_all()
@@ -258,6 +337,7 @@ function M.stop_all()
     safety.cancel('Stopped by user')
     safety.disarm()
     StaticPopup_Hide('EASYAH_POST_LOW_PROFIT')
+    StaticPopup_Hide('EASYAH_POST_RISK')
     StaticPopup_Hide('EASYAH_POST_ALL_CONFIRM')
     refresh = true
 end
@@ -377,10 +457,10 @@ function M.post_all()
         local function price_entry()
             if batch ~= b then return end
             local q, reason = post.quote(r.key, item_details(r), size, duration, sp, bp)
-            if not q or q.low_profit or (q.automatic and q.disenchant) then
+            local skip_reason = post.skip_reason(q, reason)
+            if skip_reason then
                 b.skipped = b.skipped + 1
-                reason = reason or (q and q.automatic and q.disenchant and 'disenchant') or 'low_profit'
-                local text = 'SKIP ' .. r.name .. ': ' .. post.reason_text(reason)
+                local text = 'SKIP ' .. r.name .. ': ' .. post.reason_text(skip_reason)
                 tinsert(latest_plan, text); safety.log('plan', 'skipped', text)
             else
                 tinsert(b.plan, {record=r, size=size, count=count, duration=duration, q=q})
@@ -503,6 +583,7 @@ function update_item_configuration()
             local size, count = stack_size_slider:GetValue(), stack_count_slider:GetValue()
             local duration = UIDropDownMenu_GetSelectedValue(duration_dropdown)
             local q, reason = post.quote(selected_item.key, item_details(selected_item), size, duration, get_unit_start_price(), get_unit_buyout_price())
+            local display_q = q and matching_auto_quote(q, selected_item.key, size, duration) or q
             local physical_size = selected_item.max_charges and 1 or size
             local estimated = post.deposit_estimate(selected_item.unit_vendor_price, physical_size, duration) * count
             deposit:SetText('Deposit ~ ' .. money.to_string(estimated, nil, true))
@@ -510,9 +591,8 @@ function update_item_configuration()
             if q then
                 local net = q.buyout_net or q.bid_net
                 local buy_str = q.buyout > 0 and money.to_string(q.buyout, nil, true) or 'none'
-                local src_str = q.low_profit and EasyAH.color.red('Below vendor floor')
-                    or q.disenchant and EasyAH.color.orange('Disenchanting may be better')
-                    or q.source
+                local warnings = quote_warnings(display_q, true)
+                local src_str = #warnings > 0 and table.concat(warnings, '\n') or q.source
                 if count > 1 then
                     local total_str = q.buyout > 0 and money.to_string(q.buyout * count, nil, true) or 'none'
                     profit:SetText(format('Buyout: %s   Total: %s\nNet: %s   %s', buy_str, total_str, money.to_string(net * count, nil, true), src_str))
@@ -576,6 +656,7 @@ function quantity_update(maximize_count)
         end
     end
     refresh = true
+    reprice_auto_if_active()
 end
 
 function unit_vendor_price(item_key)
@@ -622,6 +703,7 @@ function update_item(item)
     scan.abort(scan_id)
 
     selected_item = item
+    auto_display = nil
 
     if not EasyAH.account_data.remember_prices then
         settings.start_price = 0
@@ -717,55 +799,18 @@ end
 function auto_select_price()
     if not selected_item then return end
     local item_key = selected_item.key
-    if not get_bid_selection() and not get_buyout_selection() and get_unit_start_price() == 0 and get_unit_buyout_price() == 0 then
-        local lowest_buyout
-        for _, record in pairs(buyout_records[item_key] or T.empty) do
-            if record.unit_price and record.unit_price > 0 then
-                if not lowest_buyout or record.unit_price < lowest_buyout.unit_price then
-                    lowest_buyout = record
-                end
-            end
-        end
-        if lowest_buyout then
-            set_buyout_selection(lowest_buyout)
-            price_update()
-            refresh = true
-            return
-        end
-        local lowest_bid
-        for _, record in pairs(bid_records[item_key] or T.empty) do
-            if record.unit_price and record.unit_price > 0 then
-                if not lowest_bid or record.unit_price < lowest_bid.unit_price then
-                    lowest_bid = record
-                end
-            end
-        end
-        if lowest_bid then
-            set_bid_selection(lowest_bid)
-            price_update()
-            refresh = true
-            return
-        end
-        local size = stack_size_slider:GetValue()
-        local duration = UIDropDownMenu_GetSelectedValue(duration_dropdown)
-        local q = post.quote(item_key, item_details(selected_item), size, duration, 0, 0)
-        if q and q.unit_buyout and q.unit_buyout > 0 then
-            set_unit_start_price(q.unit_bid)
-            set_unit_buyout_price(q.unit_buyout)
-            unit_start_price_input:SetText(money.to_string(q.unit_bid, true, nil, nil, true))
-            unit_buyout_price_input:SetText(money.to_string(q.unit_buyout, true, nil, nil, true))
-            local hist = history.value(item_key)
-            start_price_percentage:SetText((hist and hist > 0) and gui.percentage_historical(EasyAH.round(q.unit_bid / hist * 100)) or '---')
-            buyout_price_percentage:SetText((hist and hist > 0) and gui.percentage_historical(EasyAH.round(q.unit_buyout / hist * 100)) or '---')
-            refresh = true
-        end
-    end
+    if get_bid_selection() or get_buyout_selection() or get_unit_start_price() > 0 or get_unit_buyout_price() > 0 then return end
+    local size = stack_size_slider:GetValue()
+    local duration = UIDropDownMenu_GetSelectedValue(duration_dropdown)
+    local q = post.quote(item_key, item_details(selected_item), size, duration, 0, 0)
+    set_auto_prices(q, item_key, size, duration)
 end
 
 function refresh_entries()
 	if selected_item then
         local item_key = selected_item.key
         market_scanning = true
+        auto_display = nil
 		set_bid_selection()
         set_buyout_selection()
         bid_records[item_key], buyout_records[item_key] = nil, nil
@@ -864,6 +909,7 @@ function initialize_duration_dropdown()
         settings.duration = button.value
         write_settings(settings)
         refresh = true
+        reprice_auto_if_active()
     end
     UIDropDownMenu_AddButton{
         text = AUCTION_DURATION_ONE or '12 Hours',

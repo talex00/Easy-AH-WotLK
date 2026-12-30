@@ -166,9 +166,54 @@ assert(de_quote, 'auto-pricing must succeed when disenchanting is better: ' .. t
 assert(de_quote.disenchant, 'disenchant recommendation was not reported')
 assert(de_quote.automatic, 'vendor-estimate quote must be marked automatic')
 assert(de_quote.unit_bid > 0 and de_quote.unit_buyout > 0, 'auto-priced values are missing')
+assert(de_quote.tentative, 'vendor-estimate fallback must be marked as a trial price')
+assert(de_quote.risk_adjusted, 'vendor-estimate trial price must cover the deposit risk')
+assert(de_quote.bid == 40096 and de_quote.buyout == 44061,
+    'unexpected deposit-risk-adjusted prices: ' .. tostring(de_quote.bid) .. '/' .. tostring(de_quote.buyout))
+assert(de_quote.deposit == 8790 and de_quote.bid_net >= de_quote.vendor + de_quote.deposit,
+    'risk-adjusted bid must cover the deposit')
+assert(not de_quote.high_risk and math.abs(de_quote.breakeven_bid - 0.5) < 0.001,
+    'risk-adjusted bid should sit at the 50% break-even mark')
+assert(post.skip_reason(de_quote) == 'tentative', 'Post All must skip trial prices')
 local manual_de = post.quote('55555:0', de_item, 1, 2, de_quote.unit_bid, de_quote.unit_buyout)
 assert(manual_de and manual_de.disenchant, 'disenchant warning must persist for the filled price')
 assert(manual_de.automatic == false, 'filled prices must be treated as manual values')
+assert(manual_de.automatic == false and manual_de.risk_adjusted == false,
+    'manual prices must not be silently adjusted')
+assert(post.skip_reason(manual_de) == 'disenchant', 'Post All must skip low disenchant prices')
+
+local risky = post.quote('55555:0', de_item, 1, 2, 0, 37000)
+assert(risky and risky.source == 'manual_buyout' and risky.high_risk,
+    'a manual buyout below the deposit-risk floor must be flagged')
+assert(post.skip_reason(risky) == 'high_risk', 'Post All must skip high-risk prices')
+
+local live_item = {item_id=55556, slot='INVTYPE_SHOULDER', quality=2, level=72, item_level=150}
+HARNESS.items[55556] = {name='Live Market Test Shoulders', quality=2, ilvl=150, req=72,
+    class='Armor', subclass='Cloth', stack=1, equip='INVTYPE_SHOULDER', tex='x', price=29300}
+local live_snap = hist.new_snapshot({'55556:0'})
+hist.observe(live_snap, {item_key='55556:0', buyout_price=41000, unit_buyout_price=41000, aux_quantity=1, owner='SellerA'})
+hist.commit(live_snap)
+local live_q = post.quote('55556:0', live_item, 1, 2, 0, 0)
+assert(live_q and live_q.source == 'market', 'live market quote was not used')
+assert(live_q.buyout == 40999, 'an existing market buyout must not be raised silently')
+assert(live_q.bid == 40095 and live_q.risk_adjusted,
+    'market bid discount must be compressed to cover the deposit')
+assert(not live_q.high_risk, 'compressed market bid should cover the deposit')
+
+assert(post.deposit_estimate(29300, 1, 1) == 4395 and post.deposit_estimate(29300, 1, 2) == 8790
+    and post.deposit_estimate(29300, 1, 3) == 17580, 'deposit estimates by duration changed')
+local twelve_h = post.quote('55555:0', de_item, 1, 1, 0, 0)
+assert(twelve_h and not twelve_h.risk_adjusted and not twelve_h.high_risk,
+    '12h deposit is already covered by the original vendor-based trial price')
+
+EasyAH.account_data.autoprice.risk_cover = 0
+local risk_off = post.quote('55555:0', de_item, 1, 2, 0, 0)
+assert(risk_off and not risk_off.risk_adjusted and risk_off.bid == 36059 and risk_off.buyout == 39625,
+    'risk_cover=0 must disable the deposit-risk price floor')
+EasyAH.account_data.autoprice.risk_cover = nil
+
+local bid_only = post.quote('55555:0', de_item, 1, 2, 2000000, 0)
+assert(bid_only and not bid_only.disenchant, 'bid-only quote must compare the bid with disenchant value')
 print('  Auto-pricing fills prices and keeps the disenchant warning.')
 
 print('\n=== 8. Testing Check Undercuts in Auctions Tab ===')
@@ -416,6 +461,48 @@ for i, page in ipairs({AuctionFrameBrowse, AuctionFrameBid, AuctionFrameAuctions
     H.run_script(AuctionFrameTab4, 'OnClick')
     assert(not page:IsVisible() and EasyAH.frame:IsVisible() and EasyAH.get_tab().name == 'Post')
 end
+
+print('\n=== 12b. Post auto-price risk/trial origin ===')
+post_env.data = post_env.data or {}
+post_env.data['55555:0'] = nil
+local auto_record = {
+    key='55555:0', item_id=55555, suffix_id=0, max_charges=nil, max_stack=20,
+    availability={[0]=20}, aux_quantity=20, quality=2, texture='x',
+    name='Disenchant Test Shoulders', unit_vendor_price=29300,
+    itemstring='item:55555:0:0:0:0:0:0:0:0'
+}
+for i = 1, 20 do auto_record.availability[i] = 0 end
+post_env.selected_item = auto_record
+post_env.set_bid_selection()
+post_env.set_buyout_selection()
+hist.commit(hist.new_snapshot({'55555:0'}))
+post_env.stack_size_slider:SetMinMaxValues(1, 20)
+post_env.stack_size_slider:SetValue(1)
+post_env.stack_count_slider:SetValue(1)
+post_env.duration_dropdown.selectedValue = 2
+post_env.auto_select_price()
+assert(post_env.get_unit_start_price() == 40096 and post_env.get_unit_buyout_price() == 44061,
+    'Post auto-price did not apply the deposit-risk floor')
+assert(not post_env.get_bid_selection() and not post_env.get_buyout_selection(),
+    'automatic pricing must not select a competitor row')
+post_env.update_item_configuration()
+local auto_label = post_env.profit:GetText() or ''
+assert(auto_label:find('risk-adjusted', 1, true) and auto_label:find('Disenchanting may be better', 1, true),
+    'Post panel lost the auto-price risk/origin warning: ' .. auto_label)
+post_env.post_auctions()
+assert(H.popup and H.popup.which == 'EASYAH_POST_RISK',
+    'a trial auto price must require confirmation before posting')
+StaticPopupDialogs.EASYAH_POST_RISK.OnCancel()
+H.popup = nil
+local one_stack_buyout = post_env.get_unit_buyout_price()
+post_env.stack_size_slider:SetValue(20)
+assert(abs(post_env.get_unit_buyout_price() - one_stack_buyout) > 0.0001,
+    'changing stack size must recalculate the automatic risk-adjusted price')
+post_env.stack_size_slider:SetValue(1)
+assert(post_env.get_unit_buyout_price() == 44061,
+    'returning to a one-item stack must restore the risk-adjusted price')
+post_env.selected_item = nil
+
 H.ah_close()
 assert(H.ah_closed and not EasyAH.get_tab() and not EasyAH.frame:IsShown() and not H.tab_showing)
 H.ah_show()
