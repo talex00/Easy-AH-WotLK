@@ -150,6 +150,27 @@ assert(q.bid == 5000 and q.buyout == 10000, 'quote prices mismatch')
 assert(q.low_profit == false, 'zero vendor price should never trigger low_profit')
 print('  Zero-vendor pricing and quoting passed.')
 
+print('\n=== 7b. Auto-price with disenchant recommendation ===')
+local hist = require 'EasyAH.core.history'
+HARNESS.items[55555] = {name='Disenchant Test Shoulders', quality=2, ilvl=150, req=72,
+    class='Armor', subclass='Cloth', stack=1, equip='INVTYPE_SHOULDER', tex='x', price=29300}
+for _, material_id in ipairs({34054, 34056, 34053}) do
+    hist.process_auction({item_key=material_id .. ':0', aux_quantity=1, buyout_price=1000000})
+end
+-- The Post scan completed with no competing auctions, so the market
+-- snapshot exists but has no value.
+hist.commit(hist.new_snapshot({'55555:0'}))
+local de_item = {item_id=55555, slot='INVTYPE_SHOULDER', quality=2, level=72, item_level=150}
+local de_quote, de_reason = post.quote('55555:0', de_item, 1, 2, 0, 0)
+assert(de_quote, 'auto-pricing must succeed when disenchanting is better: ' .. tostring(de_reason))
+assert(de_quote.disenchant, 'disenchant recommendation was not reported')
+assert(de_quote.automatic, 'vendor-estimate quote must be marked automatic')
+assert(de_quote.unit_bid > 0 and de_quote.unit_buyout > 0, 'auto-priced values are missing')
+local manual_de = post.quote('55555:0', de_item, 1, 2, de_quote.unit_bid, de_quote.unit_buyout)
+assert(manual_de and manual_de.disenchant, 'disenchant warning must persist for the filled price')
+assert(manual_de.automatic == false, 'filled prices must be treated as manual values')
+print('  Auto-pricing fills prices and keeps the disenchant warning.')
+
 print('\n=== 8. Testing Check Undercuts in Auctions Tab ===')
 local auctions = require 'EasyAH.tabs.auctions'
 assert(auctions.check_undercuts, 'check_undercuts function missing')

@@ -73,7 +73,6 @@ function M.auto_price(key, item_id, slot, quality, level, typed_buyout, quantity
     local snap, reason = history.market_status(key)
     local market = snap and snap.value
     local historical = history.value(key)
-    local de = disenchant.value(slot, quality, level, item_id)
     local vendor = info.vendor_sell_price(item_id)
     local _, vendor_buy = info.merchant_info(item_id)
     local bp, source
@@ -98,7 +97,6 @@ function M.auto_price(key, item_id, slot, quality, level, typed_buyout, quantity
     else return 0, 0, 'insufficient' end
     local sp = bp * cfg('bid_vs_buyout')
     if not safety.finite(bp) or bp <= 0 or not safety.finite(sp) or sp <= 0 then return 0, 0, 'invalid_price' end
-    if de and bp < cfg('de_reco_factor') * de - cfg('de_reco_flat') then return sp, bp, 'disenchant' end
     if cfg('review_multiple') > 0 and historical and historical > 0 and bp > cfg('review_multiple') * historical then return sp, bp, 'review' end
     if EasyAH.account_data.round_prices then sp, bp = round_price(sp), round_price(bp) end
     return sp, max(sp, bp), nil, source
@@ -121,8 +119,14 @@ function M.quote(key, ii, qty, duration, sp, bp)
     local minimum = ceil(vendor_total * (1 + margin / 100))
     local bid_net, buyout_net = floor(bid * (1 - cut())), buyout > 0 and floor(buyout * (1 - cut())) or nil
     local low = vendor > 0 and (bid_net < minimum or (buyout_net and buyout_net < minimum))
+    -- Disenchanting is a recommendation, not a pricing failure: the computed
+    -- price must still reach the Post panel. Post All skips automatic quotes
+    -- carrying this flag, keeping its previous safety behavior.
+    local de = disenchant.value(ii.slot, ii.quality, ii.item_level or ii.level, ii.item_id)
+    local disenchant_recommendation = de and bp < cfg('de_reco_factor') * de - cfg('de_reco_flat')
     return {bid=bid, buyout=buyout, unit_bid=bid/qty, unit_buyout=buyout/qty, source=source,
         vendor=vendor_total, bid_net=bid_net, buyout_net=buyout_net, low_profit=low,
+        disenchant=disenchant_recommendation,
         created=GetTime(), context=history.context(), automatic=automatic}
 end
 function M.reason_text(reason)

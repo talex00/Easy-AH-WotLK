@@ -377,9 +377,10 @@ function M.post_all()
         local function price_entry()
             if batch ~= b then return end
             local q, reason = post.quote(r.key, item_details(r), size, duration, sp, bp)
-            if not q or q.low_profit then
+            if not q or q.low_profit or (q.automatic and q.disenchant) then
                 b.skipped = b.skipped + 1
-                local text = 'SKIP ' .. r.name .. ': ' .. post.reason_text(reason or 'low_profit')
+                reason = reason or (q and q.automatic and q.disenchant and 'disenchant') or 'low_profit'
+                local text = 'SKIP ' .. r.name .. ': ' .. post.reason_text(reason)
                 tinsert(latest_plan, text); safety.log('plan', 'skipped', text)
             else
                 tinsert(b.plan, {record=r, size=size, count=count, duration=duration, q=q})
@@ -509,7 +510,9 @@ function update_item_configuration()
             if q then
                 local net = q.buyout_net or q.bid_net
                 local buy_str = q.buyout > 0 and money.to_string(q.buyout, nil, true) or 'none'
-                local src_str = q.low_profit and EasyAH.color.red('Below vendor floor') or q.source
+                local src_str = q.low_profit and EasyAH.color.red('Below vendor floor')
+                    or q.disenchant and EasyAH.color.orange('Disenchanting may be better')
+                    or q.source
                 if count > 1 then
                     local total_str = q.buyout > 0 and money.to_string(q.buyout * count, nil, true) or 'none'
                     profit:SetText(format('Buyout: %s   Total: %s\nNet: %s   %s', buy_str, total_str, money.to_string(net * count, nil, true), src_str))
