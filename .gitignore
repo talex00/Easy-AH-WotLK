@@ -1,3 +1,7 @@
 .idea/
 __pycache__/
 *.pyc
+
+# Local tooling, not part of the addon — never commit these:
+/deploy.sh
+/debug-addon/

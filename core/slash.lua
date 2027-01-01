@@ -8,6 +8,26 @@ _G.SLASH_EAH1 = '/eah'
 function SlashCmdList.EAH(command)
     command = strlower(EasyAH.trim(command or ''))
     if command == 'stop' then EasyAH.stop_all(); EasyAH.print('Stopped; auto buying disarmed.'); return end
+    if command == 'debug on' or command == 'debug off' or command == 'debug' then
+        -- Optional sibling addon (Interface/AddOns/!EasyAHDebug, kept out of
+        -- this repo): verbose logging is session-only and off after
+        -- reload/login; Lua errors are always recorded and never stop it.
+        -- Absent addon => hint, not settings.
+        local dbg = _G.EasyAHDebug
+        if dbg and dbg.SetEnabled then
+            if command == 'debug on' then dbg.SetEnabled(true)
+            elseif command == 'debug off' then dbg.SetEnabled(false)
+            elseif dbg.Status then dbg.Status() end
+        else
+            local loaded = IsAddOnLoaded and (IsAddOnLoaded('!EasyAHDebug') or IsAddOnLoaded('EasyAHDebug'))
+            if loaded then
+                EasyAH.print('EasyAHDebug is loaded but its API is missing (likely a Lua load error in !EasyAHDebug).')
+            else
+                EasyAH.print('!EasyAHDebug addon is not installed or disabled - enable it on the character-select Modifications screen (no effect on EasyAH itself).')
+            end
+        end
+        return
+    end
     if command == 'log' then safety.show_log_window(); return end
     if command == 'plan' then post.show_plan(); return end
     if command == 'vendor' then
@@ -33,7 +53,8 @@ function SlashCmdList.EAH(command)
         local a = EasyAH.account_data
         EasyAH.print('/eah auto on | off; /eah auto budget 1g; lot 10s; reserve 1g; quantity 20')
         EasyAH.print('Budget:', money.to_string(a.auto_budget), 'used:', money.to_string(safety.budget_used()), 'lot:', money.to_string(a.auto_max_lot), 'reserve:', money.to_string(a.auto_reserve), 'quantity:', a.auto_max_quantity)
-        EasyAH.print('/eah stop | plan | log | vendor. Limits reset usage only on login/reload.'); return
+        EasyAH.print('/eah stop | plan | log | vendor. Limits reset usage only on login/reload.')
+        EasyAH.print('/eah debug on | off | status (!EasyAHDebug addon; verbose logging is session only, Lua errors are always recorded).'); return
     end
     settings.show()
 end
