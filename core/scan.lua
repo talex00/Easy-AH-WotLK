@@ -252,7 +252,9 @@ submit = function()
                 return accept()
             end)
         else
-            QueryAuctionItems(q.name, q.min_level, q.max_level, q.slot, q.class, q.subclass, s.page, q.usable, q.quality)
+            -- Blizzard's 3.3.5a BrowseName:GetText() always returns a string.
+            -- Category/level-only searches have no name in the filter object.
+            QueryAuctionItems(q.name or '', q.min_level, q.max_level, q.slot, q.class, q.subclass, s.page, q.usable, q.quality)
         end
         local ready = false
         return EasyAH.when(function()

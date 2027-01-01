@@ -246,9 +246,8 @@ function start_search(queries, continuation)
 			search.status_bar:update_status(1, 1)
 			search.status_bar:set_text(format('Results: %d', getn(search.records)))
 
-			if current_search() == search and frame.results:IsVisible() and getn(search.records) == 0 then
-				set_subtab(SAVED)
-			end
+			-- Keep the Results panel visible on a legitimate empty response;
+			-- otherwise switching to Saved makes a completed search look ignored.
 
 			search.active = false
 			update_start_stop()

@@ -527,6 +527,37 @@ assert(cyrillic_search.records and #cyrillic_search.records == 1,
     'Cyrillic search returned ' .. tostring(cyrillic_search.records and #cyrillic_search.records))
 assert(cyrillic_search.records[1].name == 'Слиток саронита', 'Cyrillic search returned the wrong item')
 
+print('\n=== 14. Localized filter-only auction search ===')
+-- Match the real 3.3.5a query reported by the debug log. The native
+-- Blizzard browse API receives an empty string, not nil, for no name.
+H.classes[1] = 'оружие'
+H.subclasses[1] = {}
+for i = 1, 14 do H.subclasses[1][i] = 'Subclass' .. i end
+H.subclasses[1][15] = 'арбалеты'
+_G.GetAuctionItemClasses = function() return unpack(H.classes) end
+_G.GetAuctionItemSubClasses = function(i) return unpack(H.subclasses[i] or {}) end
+_G.ITEM_QUALITY3_DESC = 'редкое'
+H.items[99001] = {name='Тестовый арбалет', quality=3, ilvl=187, req=78,
+    class='оружие', subclass='арбалеты', stack=1, equip='INVTYPE_RANGEDRIGHT', tex='x', price=100}
+H.ah_data = {H.make_auction(99001, 1, 1000, 2000, 'Seller', 4)}
+search_env.set_filter('78/80/оружие/арбалеты/редкое')
+search_env.execute()
+H.run(5)
+assert(H.last_query.name == '', 'filter-only searches must send an empty name string, not nil')
+assert(H.last_query.minLevel == 78 and H.last_query.maxLevel == 80
+    and H.last_query.class == 1 and H.last_query.subclass == 15
+    and H.last_query.quality == 3 and H.last_query.page == 0, 'filter-only query changed the requested filters')
+assert(#search_env.current_search().records == 1, 'matching auction was not displayed')
+-- A legitimate empty server response should be visible, not look like
+-- the search was ignored because the panel switched back to Saved.
+H.ah_data = {}
+search_env.execute()
+H.run(5)
+local empty = search_env.current_search()
+assert(not empty.active and #empty.records == 0, 'empty search did not complete')
+assert(search_env.frame.results:IsShown() and empty.status_bar.text:GetText() == 'Results: 0',
+    'zero-result search must remain on the Results panel')
+
 H.ah_close()
 assert(#H.errors == 0, H.errors[1])
 print('\n=== ALL TESTS PASSED SUCCESSFULLY! ===\n')
